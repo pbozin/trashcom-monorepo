@@ -1,0 +1,2 @@
+# trashcom-monorepo
+Trashcom monorepo
