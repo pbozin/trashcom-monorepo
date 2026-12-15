@@ -76,7 +76,13 @@ services:
       MATTERMOST_URL: http://mattermost:8065
       VIKUNJA_URL: http://vikunja:3456
     command: >
-      sh -c "python infra/bootstrap_mattermost.py && python infra/bootstrap_vikunja.py"
+      sh -c "if [ -f infra/.bootstrapped ] && [ -f infra/bot_tokens.json ]; then
+               echo 'Already bootstrapped (remove infra/.bootstrapped to re-run).';
+             else
+               python infra/bootstrap_mattermost.py &&
+               python infra/bootstrap_vikunja.py &&
+               touch infra/.bootstrapped;
+             fi"
     depends_on:
       mattermost:
         condition: service_healthy

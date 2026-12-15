@@ -1,3 +1,5 @@
 .env
 infra/.env
+infra/.bootstrapped
 infra/bot_tokens.json
+workspace/repo/*
