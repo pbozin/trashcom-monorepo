@@ -424,13 +424,29 @@ def get_dm_channels_for_bot(bot_name: str, bot_user_id: str) -> list:
     return [ch["id"] for ch in r.json() if ch.get("type") == "D"]
 
 # --- VIKUNJA HELPERS ---
-def extract_json(raw: str):
-    """Safely extracts a JSON object or array from a 3B model's response."""
-    cleaned = re.sub(r"```(?:json)?", "", raw).replace("```", "").strip()
-    match = re.search(r"(\{.*\}|\[.*\])", cleaned, flags=re.DOTALL)
-    if not match:
-        raise ValueError(f"No JSON found in model output:\n{raw}")
-    return json.loads(match.group(1), strict=False)
+def extract_json(raw_text: str) -> dict:
+    """Safely extracts and merges one or more JSON objects from LLM output."""
+    cleaned = re.sub(r"```(?:json)?", "", raw_text).replace("```", "").strip()
+    decoder = json.JSONDecoder(strict=False)
+    merged = {}
+    idx = 0
+
+    while idx < len(cleaned):
+        start = cleaned.find("{", idx)
+        if start == -1:
+            break
+        try:
+            obj, end_idx = decoder.raw_decode(cleaned, start)
+            if isinstance(obj, dict):
+                merged.update(obj)
+            idx = end_idx
+        except json.JSONDecodeError:
+            idx = start + 1
+
+    if not merged:
+        raise ValueError(f"Could not parse valid JSON from model output:\n{raw_text[:300]}")
+    return merged
+
 
 def write_project_files(project_abs_dir: str, files_dict: dict, project_rel_dir: str = ""):
     """Writes relative files safely inside project_abs_dir, stripping duplicate project path prefixes."""
@@ -477,6 +493,35 @@ def close_ticket(task_id: int):
         f"{VIKUNJA_URL}/api/v1/tasks/{task_id}",
         headers=vk_headers(),
         json={"done": True},
+    ).raise_for_status()
+
+def move_ticket_to_column(task_id: int, column_keywords: tuple = ("progress", "doing")):
+    """Finds the matching Kanban bucket (e.g., 'In Progress' or 'Doing') and moves the task into it."""
+    # 1. Get the project's Kanban view ID
+    views = httpx.get(
+        f"{VIKUNJA_URL}/api/v1/projects/{VIKUNJA_PROJECT_ID}/views",
+        headers=vk_headers(),
+    ).json()
+    kanban = next((v for v in views if v.get("view_kind") == "kanban"), views[0])
+    view_id = kanban["id"]
+
+    # 2. Find the target bucket by keyword (case-insensitive)
+    buckets = httpx.get(
+        f"{VIKUNJA_URL}/api/v1/projects/{VIKUNJA_PROJECT_ID}/views/{view_id}/buckets",
+        headers=vk_headers(),
+    ).json()
+    target = next(
+        (b for b in buckets if any(k in b["title"].lower() for k in column_keywords)),
+        None,
+    )
+    if not target:
+        return
+
+    # 3. Move the task card into that column
+    httpx.post(
+        f"{VIKUNJA_URL}/api/v1/projects/{VIKUNJA_PROJECT_ID}/views/{view_id}/buckets/{target['id']}/tasks",
+        headers=vk_headers(),
+        json={"task_id": task_id},
     ).raise_for_status()
 
 # --- GIT MONOREPO HELPERS ---
@@ -548,6 +593,9 @@ def run_real_sprint(channel_id: str, project_slug: str, pitch: str):
 
     # 2. Execute each ticket through Branch -> Code+Tests -> PR -> Pytest Retry Loop -> Merge
     for idx, (ticket, item) in enumerate(created_tickets, start=1):
+        # Move Vikunja card to 'In Progress' before @dave starts coding
+        move_ticket_to_column(ticket["id"], ("progress", "doing"))
+
         branch_name = f"feat/{project_slug}-t{ticket['id']}"
         run_git(["fetch", "origin", "main"])
         run_git(["reset", "--hard"])
@@ -564,8 +612,8 @@ def run_real_sprint(channel_id: str, project_slug: str, pitch: str):
             f"Rules:\n"
             f"- Put application code in `main.py` (or clean modules) and pytest unit tests in `test_main.py`.\n"
             f"- Keep all imports standard-library only so pytest runs cleanly.\n"
-            f"- Return ONLY a valid JSON object mapping filenames to full file contents, e.g.:\n"
             f"- For randomized or time-dependent functions, test properties (e.g., len(pw) == 12, character sets, or mocked seeds) — NEVER assert exact hardcoded random strings.\n"
+            f"- Return ONLY a valid JSON object mapping filenames to full file contents, e.g.:\n"
             f'{{"main.py": "def add(a, b):\\n    return a + b\\n", "test_main.py": "from main import add\\n\\ndef test_add():\\n    assert add(2, 3) == 5\\n"}}'
         )
         raw_files = ask_bot("dave", dev_prompt, use_coder=True)
@@ -575,10 +623,9 @@ def run_real_sprint(channel_id: str, project_slug: str, pitch: str):
         run_git(["add", project_rel_dir])
         status = subprocess.check_output(["git", "status", "--porcelain"], cwd=REPO_DIR, text=True).strip()
         if not status:
-            # 14B returned identical code—nudge it explicitly to change the file
             retry_prompt = (
-                f"You returned identical files with zero changes. You MUST modify `test_main.py` in `{project_rel_dir}/` "
-                f"to address: {feedback}\nReturn ONLY the updated JSON object mapping filenames to file contents."
+                f"You returned identical files with zero changes. You MUST implement Ticket #{ticket['id']} ({item['title']}: {item['spec']}) "
+                f"in `{project_rel_dir}/`.\nReturn ONLY the updated JSON object mapping filenames to file contents."
             )
             fixed_files = extract_json(ask_bot("dave", retry_prompt, use_coder=True))
             write_project_files(project_abs_dir, fixed_files, project_rel_dir)
@@ -586,7 +633,7 @@ def run_real_sprint(channel_id: str, project_slug: str, pitch: str):
             status = subprocess.check_output(["git", "status", "--porcelain"], cwd=REPO_DIR, text=True).strip()
 
         if status:
-            run_git(["commit", "-m", f"fix: address founder review on PR #{pr_number}"])
+            run_git(["commit", "-m", f"feat({project_slug}): {item['title']}"])
             run_git(["push", "origin", branch_name])
 
         pr = repo.create_pull(
@@ -596,12 +643,15 @@ def run_real_sprint(channel_id: str, project_slug: str, pitch: str):
             base="main",
         )
 
+        # Slide Vikunja card to 'In Review' / 'QA' once PR is open
+        move_ticket_to_column(ticket["id"], ("review", "qa", "testing"))
+
         post_chat(
             "dave",
             channel_id,
             ask_bot(
                 "dave",
-                f"Tell @trus you pushed `{', '.join(files_map.keys())}` and opened PR #{pr.number} ({pr.html_url}) for Ticket #{ticket['id']}.",
+                f"Tell @trus you moved Ticket #{ticket['id']} to In Review, pushed `{', '.join(files_map.keys())}`, and opened PR #{pr.number} ({pr.html_url}).",
             ),
         )
 
@@ -639,21 +689,24 @@ def run_real_sprint(channel_id: str, project_slug: str, pitch: str):
             )
 
             if attempt < 3:
+                # Bounce card back from 'Review' to 'Doing' while @dave fixes the failure
+                move_ticket_to_column(ticket["id"], ("doing", "progress"))
+
                 current_code = read_project_files(project_abs_dir)
                 fix_prompt = (
                     f"Your code in PR #{pr.number} failed `pytest`:\n{test_output}\n\n"
                     f"Current files:\n{current_code}\n\n"
                     f"Fix the bug or test issue and return ONLY a valid JSON object mapping filenames to complete updated file contents."
                 )
-                fixed_files = extract_json(ask_bot("dave", fix_prompt), use_coder=True)
+                fixed_files = extract_json(ask_bot("dave", fix_prompt, use_coder=True))
                 write_project_files(project_abs_dir, fixed_files, project_rel_dir)
                 run_git(["add", project_rel_dir])
                 status = subprocess.check_output(["git", "status", "--porcelain"], cwd=REPO_DIR, text=True).strip()
+
                 if not status:
-                    # 14B returned identical code—nudge it explicitly to change the file
                     retry_prompt = (
-                        f"You returned identical files with zero changes. You MUST modify `test_main.py` in `{project_rel_dir}/` "
-                        f"to address: {feedback}\nReturn ONLY the updated JSON object mapping filenames to file contents."
+                        f"You returned identical files with zero changes. You MUST modify the code or `test_main.py` in `{project_rel_dir}/` "
+                        f"to fix this pytest failure:\n{test_output}\nReturn ONLY the updated JSON object mapping filenames to file contents."
                     )
                     fixed_files = extract_json(ask_bot("dave", retry_prompt, use_coder=True))
                     write_project_files(project_abs_dir, fixed_files, project_rel_dir)
@@ -661,13 +714,19 @@ def run_real_sprint(channel_id: str, project_slug: str, pitch: str):
                     status = subprocess.check_output(["git", "status", "--porcelain"], cwd=REPO_DIR, text=True).strip()
 
                 if status:
-                    run_git(["commit", "-m", f"fix: address founder review on PR #{pr_number}"])
+                    run_git(["commit", "-m", f"fix({project_slug}): resolve pytest failure (attempt {attempt + 1})"])
                     run_git(["push", "origin", branch_name])
+
+                # Slide card back to 'Review' for @trus's next pytest pass
+                move_ticket_to_column(ticket["id"], ("review", "qa", "testing"))
 
                 post_chat(
                     "dave",
                     channel_id,
-                    ask_bot("dave", f"Tell @trus you pushed a fix commit to PR #{pr.number} for attempt {attempt + 1}."),
+                    ask_bot(
+                        "dave",
+                        f"Tell @trus you moved Ticket #{ticket['id']} back to Review and pushed a fix commit to PR #{pr.number} for attempt {attempt + 1}.",
+                    ),
                 )
 
         # 4. Merge if green, or escalate to Founder if still broken after 3 attempts
@@ -675,6 +734,7 @@ def run_real_sprint(channel_id: str, project_slug: str, pitch: str):
             pr.merge(merge_method="squash")
             run_git(["checkout", "main"])
             run_git(["pull", "origin", "main"])
+            move_ticket_to_column(ticket["id"], ("done", "complete"))
             close_ticket(ticket["id"])
             post_chat(
                 "adam",
@@ -688,7 +748,7 @@ def run_real_sprint(channel_id: str, project_slug: str, pitch: str):
             post_chat(
                 "adam",
                 channel_id,
-                f"@founder Blocker alert: PR #{pr.number} for Ticket #{ticket['id']} failed QA 3 times. Leaving PR open for your review!",
+                f"@founder Blocker alert: PR #{pr.number} for Ticket #{ticket['id']} failed QA 3 times. Leaving PR open in Review for your inspection!",
             )
             return
 
