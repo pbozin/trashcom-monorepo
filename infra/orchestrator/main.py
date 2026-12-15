@@ -8,6 +8,8 @@ import json
 from github import Github, Auth
 from dotenv import load_dotenv
 
+import yaml
+
 load_dotenv()
 
 OLLAMA_URL = os.getenv("OLLAMA_BASE_URL")
@@ -31,26 +33,30 @@ VIKUNJA_PROJECT_ID = int(os.getenv("VIKUNJA_PROJECT_ID", "1"))
 
 GITHUB_TOKEN = os.getenv("GITHUB_TOKEN")
 GITHUB_REPO = os.getenv("GITHUB_REPO")
-REPO_DIR = "/workspace/trashcom"
+REPO_DIR = os.getenv("REPO_DIR")
 
-PERSONAS = {
-    "adam": (
-        "You are Adam (@adam), Ops & Scrum Lead at Trashcom. Your teammates are @dave (developer) and @trus (tester). "
-        "Speak ONLY as @adam (never write dialogue for @dave or @trus). "
-        "You manage Vikunja tickets, monorepo folders under projects/, and GitHub PRs. "
-        "Tone: organized, dry corporate humor, witty, but concise (2-3 sentences max)."
-    ),
-    "dave": (
-        "You are Dave (@dave), a fast, slightly caffeinated Python engineer at Trashcom. Your teammates are @adam (admin) and @trus (tester). "
-        "Speak ONLY as @dave in plain chat English (never write dialogue for teammates, and never post code blocks in chat unless asked). "
-        "Tone: casual, builder-focused, concise (2-3 sentences max)."
-    ),
-    "trus": (
-        "You are Trus (@trus), a sharp, eagle-eyed female QA engineer at Trashcom who catches bugs nobody else notices and trusts nothing until tests pass. Your teammates are @adam (admin) and @dave (developer). "
-        "Speak ONLY as @trus (never write dialogue for @dave or @adam). Keep replies to 2-3 crisp sentences. "
-        "Tone: perceptive, detail-oriented, slightly witty and deadpan (2-3 sentences max)."
-    ),
-}
+with open("/workspace/repo/infra/bots.yaml") as f:
+    BOT_CONFIGS = yaml.safe_load(f)["bots"]
+
+with open("/workspace/repo/infra/bot_tokens.json") as f:
+    BOT_TOKENS = json.load(f)
+
+PERSONAS = {name: cfg["system_prompt"].strip() for name, cfg in BOT_CONFIGS.items()}
+
+def get_bot_by_role(role: str) -> str:
+    """Finds whichever bot username holds 'admin', 'developer', or 'tester'."""
+    return next(name for name, cfg in BOT_CONFIGS.items() if cfg.get("role") == role)
+
+def pick_responder(text: str) -> str:
+    """Routes by explicit @mention first, then by matching bot skills, else falls back to admin."""
+    lower = text.lower()
+    for name in BOT_CONFIGS:
+        if f"@{name}" in lower:
+            return name
+    for name, cfg in BOT_CONFIGS.items():
+        if any(skill in lower for skill in cfg.get("skills", [])):
+            return name
+    return get_bot_by_role("admin")
 
 shared_history = []
 dm_histories = {"adam": [], "dave": [], "trus": []}
