@@ -82,7 +82,7 @@ with httpx.Client(base_url=f"{VIKUNJA_URL}/api/v1", timeout=30.0) as client:
 
     # Build permissions dict for projects & tasks using only routes Vikunja actually supports
     perms = {}
-    for group in ("projects", "tasks"):
+    for group in ("projects", "tasks", "views", "buckets"):
         if group in routes:
             perms[group] = list(routes[group].keys())
 

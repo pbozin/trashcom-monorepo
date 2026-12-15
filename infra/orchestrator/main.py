@@ -496,33 +496,48 @@ def close_ticket(task_id: int):
     ).raise_for_status()
 
 def move_ticket_to_column(task_id: int, column_keywords: tuple = ("progress", "doing")):
-    """Finds the matching Kanban bucket (e.g., 'In Progress' or 'Doing') and moves the task into it."""
-    # 1. Get the project's Kanban view ID
-    views = httpx.get(
+    """Finds the matching Kanban bucket (e.g., 'Doing', 'Review', 'Done') and moves the task into it."""
+    r_views = httpx.get(
         f"{VIKUNJA_URL}/api/v1/projects/{VIKUNJA_PROJECT_ID}/views",
         headers=vk_headers(),
-    ).json()
-    kanban = next((v for v in views if v.get("view_kind") == "kanban"), views[0])
+    )
+    if r_views.status_code != 200:
+        print(f"[vikunja] Failed to fetch views ({r_views.status_code}): {r_views.text}")
+        return
+
+    views_data = r_views.json()
+    views = views_data if isinstance(views_data, list) else views_data.get("views", [])
+    if not views:
+        return
+
+    kanban = next((v for v in views if isinstance(v, dict) and v.get("view_kind") == "kanban"), views[0])
     view_id = kanban["id"]
 
-    # 2. Find the target bucket by keyword (case-insensitive)
-    buckets = httpx.get(
+    r_buckets = httpx.get(
         f"{VIKUNJA_URL}/api/v1/projects/{VIKUNJA_PROJECT_ID}/views/{view_id}/buckets",
         headers=vk_headers(),
-    ).json()
+    )
+    if r_buckets.status_code != 200:
+        print(f"[vikunja] Failed to fetch buckets ({r_buckets.status_code}): {r_buckets.text}")
+        return
+
+    buckets_data = r_buckets.json()
+    buckets = buckets_data if isinstance(buckets_data, list) else buckets_data.get("buckets", [])
     target = next(
-        (b for b in buckets if any(k in b["title"].lower() for k in column_keywords)),
+        (b for b in buckets if isinstance(b, dict) and any(k in b.get("title", "").lower() for k in column_keywords)),
         None,
     )
     if not target:
+        print(f"[vikunja] No bucket matched {column_keywords} in {[b.get('title') for b in buckets if isinstance(b, dict)]}")
         return
 
-    # 3. Move the task card into that column
-    httpx.post(
+    r_move = httpx.post(
         f"{VIKUNJA_URL}/api/v1/projects/{VIKUNJA_PROJECT_ID}/views/{view_id}/buckets/{target['id']}/tasks",
         headers=vk_headers(),
         json={"task_id": task_id},
-    ).raise_for_status()
+    )
+    if r_move.status_code not in (200, 201):
+        print(f"[vikunja] Failed to move task #{task_id} ({r_move.status_code}): {r_move.text}")
 
 # --- GIT MONOREPO HELPERS ---
 def run_git(args: list, cwd: str = REPO_DIR):
