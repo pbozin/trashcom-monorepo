@@ -1,7 +1,7 @@
 import unittest
-from passgen_ng import generate_password
+from passgen_ng import generate_passphrase
 
-class TestPasswordGenerator(unittest.TestCase):
-    def test_generate_password_length(self):
-        password = generate_password()
-        self.assertEqual(len(password), 12)  # Adjust length as needed
+class TestPassphraseLength(unittest.TestCase):
+    def test_length(self):
+        passphrase = generate_passphrase()
+        self.assertEqual(len(passphrase), 12)  # Adjust length as needed
