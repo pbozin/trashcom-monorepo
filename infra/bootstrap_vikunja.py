@@ -80,11 +80,7 @@ with httpx.Client(base_url=f"{VIKUNJA_URL}/api/v1", timeout=30.0) as client:
     user_id = client.get("/user").json()["id"]
     routes = client.get("/routes").json()
 
-    # Build permissions dict for projects & tasks using only routes Vikunja actually supports
-    perms = {}
-    for group in ("projects", "tasks", "views", "buckets"):
-        if group in routes:
-            perms[group] = list(routes[group].keys())
+    perms = {group: list(actions.keys()) for group, actions in routes.items()}
 
     # 4. Generate persistent API token via /api/v2/tokens
     tok_resp = httpx.post(

@@ -195,7 +195,7 @@ def resolve_pr_from_review(channel_id: str, pr_number: int):
 
     if status:
         run_git(["commit", "-m", f"fix: address founder review on PR #{pr_number}"])
-        run_git(["push", "origin", branch_name])
+        run_git(["push", "--force", "origin", branch_name])
 
     post_chat(
         "dave",
@@ -253,7 +253,7 @@ def resolve_pr_from_review(channel_id: str, pr_number: int):
             status = subprocess.check_output(["git", "status", "--porcelain"], cwd=REPO_DIR, text=True).strip()
             if status:
                 run_git(["commit", "-m", f"fix: resolve pytest failure on PR #{pr_number} (attempt {attempt + 1})"])
-                run_git(["push", "origin", branch_name])
+                run_git(["push", "--force", "origin", branch_name])
                 post_chat(
                     "dave",
                     channel_id,
@@ -494,52 +494,54 @@ def close_ticket(task_id: int):
     ).raise_for_status()
 
 def move_ticket_to_column(task_id: int, column_keywords: tuple = ("progress", "doing")):
-    """Finds the matching Kanban bucket (e.g., 'Doing', 'Review', 'Done') and moves the task into it."""
-    r_views = httpx.get(
-        f"{VIKUNJA_URL}/api/v1/projects/{VIKUNJA_PROJECT_ID}/views",
+    """Finds the matching Kanban bucket (e.g., 'Doing', 'Review', 'Done') via Vikunja v2 API."""
+    r_proj = httpx.get(
+        f"{VIKUNJA_URL}/api/v2/projects/{VIKUNJA_PROJECT_ID}",
         headers=vk_headers(),
     )
-    if r_views.status_code != 200:
-        print(f"[vikunja] Failed to fetch views ({r_views.status_code}): {r_views.text}")
+    if r_proj.status_code != 200:
+        print(f"[vikunja] Failed to fetch project ({r_proj.status_code}): {r_proj.text}")
         return
 
-    views_data = r_views.json()
-    views = views_data if isinstance(views_data, list) else views_data.get("views", [])
-    if not views:
+    views = r_proj.json().get("views", [])
+    kanban = next((v for v in views if v.get("view_kind") == "kanban"), views[0] if views else None)
+    if not kanban:
         return
-
-    kanban = next((v for v in views if isinstance(v, dict) and v.get("view_kind") == "kanban"), views[0])
     view_id = kanban["id"]
 
     r_buckets = httpx.get(
-        f"{VIKUNJA_URL}/api/v1/projects/{VIKUNJA_PROJECT_ID}/views/{view_id}/buckets",
+        f"{VIKUNJA_URL}/api/v2/projects/{VIKUNJA_PROJECT_ID}/views/{view_id}/buckets",
         headers=vk_headers(),
     )
     if r_buckets.status_code != 200:
         print(f"[vikunja] Failed to fetch buckets ({r_buckets.status_code}): {r_buckets.text}")
         return
 
-    buckets_data = r_buckets.json()
-    buckets = buckets_data if isinstance(buckets_data, list) else buckets_data.get("buckets", [])
+    buckets = r_buckets.json() if isinstance(r_buckets.json(), list) else []
     target = next(
-        (b for b in buckets if isinstance(b, dict) and any(k in b.get("title", "").lower() for k in column_keywords)),
+        (b for b in buckets if any(k in b.get("title", "").lower() for k in column_keywords)),
         None,
     )
     if not target:
-        print(f"[vikunja] No bucket matched {column_keywords} in {[b.get('title') for b in buckets if isinstance(b, dict)]}")
+        print(f"[vikunja] No bucket matched {column_keywords}")
         return
 
     r_move = httpx.post(
-        f"{VIKUNJA_URL}/api/v1/projects/{VIKUNJA_PROJECT_ID}/views/{view_id}/buckets/{target['id']}/tasks",
+        f"{VIKUNJA_URL}/api/v2/projects/{VIKUNJA_PROJECT_ID}/views/{view_id}/buckets/{target['id']}/tasks",
         headers=vk_headers(),
         json={"task_id": task_id},
     )
     if r_move.status_code not in (200, 201):
         print(f"[vikunja] Failed to move task #{task_id} ({r_move.status_code}): {r_move.text}")
 
+
 # --- GIT MONOREPO HELPERS ---
 def run_git(args: list, cwd: str = REPO_DIR):
-    subprocess.run(["git"] + args, cwd=cwd, check=True, capture_output=True, text=True)
+    try:
+        subprocess.run(["git"] + args, cwd=cwd, check=True, capture_output=True, text=True)
+    except subprocess.CalledProcessError as e:
+        print(f"[git error] {' '.join(args)}:\n{e.stderr}")
+        raise
 
 def sync_monorepo():
     os.makedirs("/workspace", exist_ok=True)
@@ -647,7 +649,7 @@ def run_real_sprint(channel_id: str, project_slug: str, pitch: str):
 
         if status:
             run_git(["commit", "-m", f"feat({project_slug}): {item['title']}"])
-            run_git(["push", "origin", branch_name])
+            run_git(["push", "--force", "origin", branch_name])
 
         pr = repo.create_pull(
             title=f"feat({project_slug}): {item['title']}",
@@ -728,7 +730,7 @@ def run_real_sprint(channel_id: str, project_slug: str, pitch: str):
 
                 if status:
                     run_git(["commit", "-m", f"fix({project_slug}): resolve pytest failure (attempt {attempt + 1})"])
-                    run_git(["push", "origin", branch_name])
+                    run_git(["push", "--force", "origin", branch_name])
 
                 # Slide card back to 'Review' for @trus's next pytest pass
                 move_ticket_to_column(ticket["id"], ("review", "qa", "testing"))
