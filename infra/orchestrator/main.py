@@ -19,8 +19,6 @@ CODER_OLLAMA_URL = os.getenv("CODER_OLLAMA_URL", OLLAMA_URL)
 CODER_MODEL = os.getenv("CODER_MODEL", MODEL)
 
 MM_URL = os.getenv("MATTERMOST_URL")
-MM_TEAM = os.getenv("MM_TEAM_NAME")
-MM_CHANNEL = os.getenv("MM_CHANNEL_NAME")
 BOT_TOKENS = {
     "adam": os.getenv("MM_ADMIN_TOKEN"),
     "dave": os.getenv("MM_DEV_TOKEN"),
