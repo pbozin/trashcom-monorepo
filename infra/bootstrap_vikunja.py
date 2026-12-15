@@ -61,18 +61,29 @@ with httpx.Client(base_url=f"{VIKUNJA_URL}/api/v1", timeout=30.0) as client:
         proj_resp.raise_for_status()
         project_id = proj_resp.json()["id"]
 
-    # 2b. Ensure a 'Review' bucket exists on the Kanban board (positioned before 'Done')
-    views = client.get(f"/projects/{project_id}/views").json() or []
+    # 2b. Ensure a 'Review' bucket exists on the Kanban board (via Vikunja v2 API)
+    v2_headers = {"Authorization": f"Bearer {jwt_token}"}
+    proj_v2 = httpx.get(
+        f"{VIKUNJA_URL}/api/v2/projects/{project_id}",
+        headers=v2_headers,
+    ).json()
+    views = proj_v2.get("views", [])
     kanban = next((v for v in views if v.get("view_kind") == "kanban"), None)
+
     if kanban:
         view_id = kanban["id"]
-        buckets = client.get(f"/projects/{project_id}/views/{view_id}/buckets").json() or []
-        if not any(b["title"].lower() == "review" for b in buckets):
-            # Position between Doing (usually ~1000-2000) and Done (usually high position)
-            done_bucket = next((b for b in buckets if "done" in b["title"].lower()), None)
+        raw_b = httpx.get(
+            f"{VIKUNJA_URL}/api/v2/projects/{project_id}/views/{view_id}/buckets",
+            headers=v2_headers,
+        ).json()
+        buckets = raw_b.get("items", []) if isinstance(raw_b, dict) else raw_b
+
+        if not any(b.get("title", "").lower() == "review" for b in buckets):
+            done_bucket = next((b for b in buckets if "done" in b.get("title", "").lower()), None)
             pos = (done_bucket["position"] - 1) if done_bucket and done_bucket.get("position") else 2500
-            client.put(
-                f"/projects/{project_id}/views/{view_id}/buckets",
+            httpx.post(
+                f"{VIKUNJA_URL}/api/v2/projects/{project_id}/views/{view_id}/buckets",
+                headers=v2_headers,
                 json={"title": "Review", "position": pos},
             ).raise_for_status()
 

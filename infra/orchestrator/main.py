@@ -348,9 +348,12 @@ def ask_bot(bot_name: str, instruction: str, code_only: bool = False, extra_cont
         "system": PERSONAS[bot_name],
         "prompt": prompt,
         "stream": False,
-        "keep_alive": -1,
-        "options": {"temperature": 0.15 if (code_only or use_coder) else 0.6},
+        "keep_alive": "5m" if use_coder else -1,
+        "options": {"temperature": 0.2 if use_coder else 0.6},
     }
+    if use_coder:
+        payload["format"] = "json"
+
     r = httpx.post(f"{target_url}/api/generate", json=payload, timeout=300.0)
     r.raise_for_status()
     reply = r.json()["response"].strip()
@@ -517,23 +520,24 @@ def move_ticket_to_column(task_id: int, column_keywords: tuple = ("progress", "d
         print(f"[vikunja] Failed to fetch buckets ({r_buckets.status_code}): {r_buckets.text}")
         return
 
-    buckets = r_buckets.json() if isinstance(r_buckets.json(), list) else []
+    raw_b = r_buckets.json()
+    buckets = raw_b.get("items", []) if isinstance(raw_b, dict) else raw_b
+
     target = next(
-        (b for b in buckets if any(k in b.get("title", "").lower() for k in column_keywords)),
+        (b for b in buckets if isinstance(b, dict) and any(k in b.get("title", "").lower() for k in column_keywords)),
         None,
     )
     if not target:
-        print(f"[vikunja] No bucket matched {column_keywords}")
+        print(f"[vikunja] No bucket matched {column_keywords} in {[b.get('title') for b in buckets if isinstance(b, dict)]}")
         return
 
     r_move = httpx.post(
-        f"{VIKUNJA_URL}/api/v2/projects/{VIKUNJA_PROJECT_ID}/views/{view_id}/buckets/{target['id']}/tasks",
+        f"{VIKUNJA_URL}/api/v1/tasks/{task_id}",
         headers=vk_headers(),
-        json={"task_id": task_id},
+        json={"bucket_id": target["id"]},
     )
     if r_move.status_code not in (200, 201):
         print(f"[vikunja] Failed to move task #{task_id} ({r_move.status_code}): {r_move.text}")
-
 
 # --- GIT MONOREPO HELPERS ---
 def run_git(args: list, cwd: str = REPO_DIR):
