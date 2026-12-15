@@ -1,3 +1,5 @@
+name: trashcom
+
 services:
   postgres:
     image: postgres:15-alpine
@@ -16,6 +18,12 @@ services:
 
   mattermost:
     image: mattermost/mattermost-team-edition:latest
+    healthcheck:
+      test: ["CMD", "mmctl", "--local", "system", "status"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
     restart: unless-stopped
     depends_on:
       postgres:
@@ -26,6 +34,7 @@ services:
       MM_SQLSETTINGS_DRIVERNAME: postgres
       MM_SQLSETTINGS_DATASOURCE: postgres://studio:studiopassword@postgres:5432/mattermost?sslmode=disable&connect_timeout=10
       MM_SERVICESETTINGS_SITEURL: http://localhost:8065
+      MM_SERVICESETTINGS_ENABLEUSERACCESSTOKENS: "true"
       MM_BOTSETTINGS_ENABLEBOTACCOUNTCREATION: "true"
       MM_SERVICESETTINGS_ENABLEINCOMINGWEBHOOKS: "true"
       MM_SERVICESETTINGS_ENABLEOUTGOINGWEBHOOKS: "true"
@@ -56,16 +65,40 @@ services:
       - vikunja_db:/db
       - vikunja_files:/app/vikunja/files
 
-  agent-orchestrator:
+  bootstrap:
     build: ./orchestrator
-    restart: unless-stopped
-    depends_on:
-      - mattermost
-      - vikunja
+    working_dir: /app
     env_file:
       - .env
     volumes:
-      - ./workspace:/workspace
+      - .:/app/infra
+    environment:
+      MATTERMOST_URL: http://mattermost:8065
+      VIKUNJA_URL: http://vikunja:3456
+    command: >
+      sh -c "python infra/bootstrap_mattermost.py && python infra/bootstrap_vikunja.py"
+    depends_on:
+      mattermost:
+        condition: service_healthy
+      vikunja:
+        condition: service_started
+    restart: "no"
+
+  agent-orchestrator:
+    build: ./orchestrator
+    restart: unless-stopped
+    env_file:
+      - .env
+    volumes:
+      - ../workspace:/workspace
+      - .:/app/infra
+    depends_on:
+      mattermost:
+        condition: service_healthy
+      vikunja:
+        condition: service_started
+      bootstrap:
+        condition: service_completed_successfully
 
 volumes:
   pg_data:

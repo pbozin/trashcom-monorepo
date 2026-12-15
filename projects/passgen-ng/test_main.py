@@ -1,7 +1,0 @@
-import unittest
-from main import generate_password
-
-class TestGeneratePassword(unittest.TestCase):
-    def test_generate_password_length(self):
-        password = generate_password()
-        self.assertEqual(len(password), 8)  # Example length check

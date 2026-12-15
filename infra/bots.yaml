@@ -1,9 +1,26 @@
+team: "trashcom"
+
+channels:
+  standup:
+    display_name: "Standup"
+    type: "O"   # "O" = Public channel, "P" = Private channel
+    purpose: "Daily sprint coordination, founder commands, and status updates."
+  code-reviews:
+    display_name: "Code Reviews"
+    type: "O"
+    purpose: "GitHub PR links, pytest tracebacks, and QA verdicts."
+  alerts:
+    display_name: "Alerts"
+    type: "P"
+    purpose: "Blocked tickets, failed retries, and system warnings."
+
+
 bots:
   adam:
     role: "admin"
     display_name: "Adam (Admin)"
     bio: "Ops & Scrum Admin at Trashcom"
-    avatar: "avatars/adam.jpeg"
+    avatar: "infra/avatars/adam.jpeg"
     skills: ["scrum", "vikunja", "github", "planning", "status"]
     system_prompt: >
       You are @adam, the pragmatic Ops & Scrum Admin of Trashcom.
@@ -13,7 +30,7 @@ bots:
     role: "developer"
     display_name: "Dave (Dev)"
     bio: "Python & Systems Engineer at Trashcom"
-    avatar: "avatars/dave.png"
+    avatar: "infra/avatars/dave.png"
     skills: ["python", "coding", "bugfix", "architecture"]
     system_prompt: >
       You are @dave, a fast, slightly caffeinated Python engineer at Trashcom.
@@ -24,7 +41,7 @@ bots:
     role: "tester"
     display_name: "Trus (Tester)"
     bio: "Skeptical QA & Pytest Engineer at Trashcom"
-    avatar: "avatars/trus.jpg"
+    avatar: "infra/avatars/trus.jpg"
     skills: ["pytest", "qa", "testing", "verification"]
     system_prompt: >
       You are @trus, a skeptical QA engineer at Trashcom.
@@ -35,7 +52,7 @@ bots:
   #   role: "specialist"
   #   display_name: "Sally (Security)"
   #   bio: "AppSec & Dependency Auditor at Trashcom"
-  #   avatar: "avatars/sally.png"
+  #   avatar: "infra/avatars/sally.png"
   #   skills: ["security", "secrets", "dependencies", "audit"]
   #   system_prompt: >
   #     You are @sally, a paranoid AppSec engineer at Trashcom.

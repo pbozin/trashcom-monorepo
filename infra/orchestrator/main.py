@@ -7,7 +7,7 @@ import json
 
 from github import Github, Auth
 from dotenv import load_dotenv
-
+import traceback
 import yaml
 
 load_dotenv()
@@ -27,19 +27,22 @@ BOT_TOKENS = {
     "trus": os.getenv("MM_TESTER_TOKEN"),
 }
 
-VIKUNJA_URL = os.getenv("VIKUNJA_URL")
-VIKUNJA_TOKEN = os.getenv("VIKUNJA_TOKEN")
-VIKUNJA_PROJECT_ID = int(os.getenv("VIKUNJA_PROJECT_ID", "1"))
-
 GITHUB_TOKEN = os.getenv("GITHUB_TOKEN")
 GITHUB_REPO = os.getenv("GITHUB_REPO")
 REPO_DIR = os.getenv("REPO_DIR")
 
-with open("/workspace/repo/infra/bots.yaml") as f:
+with open("/app/infra/bots.yaml") as f:
     BOT_CONFIGS = yaml.safe_load(f)["bots"]
 
-with open("/workspace/repo/infra/bot_tokens.json") as f:
-    BOT_TOKENS = json.load(f)
+with open("/app/infra/bot_tokens.json") as f:
+    STATE = json.load(f)
+
+VIKUNJA_URL = os.getenv("VIKUNJA_URL")
+VIKUNJA_TOKEN = STATE["vikunja"]["token"]
+VIKUNJA_PROJECT_ID = STATE["vikunja"]["project_id"]
+
+BOT_TOKENS = STATE["tokens"]
+CHANNELS = STATE["channels"]
 
 PERSONAS = {name: cfg["system_prompt"].strip() for name, cfg in BOT_CONFIGS.items()}
 
@@ -372,13 +375,8 @@ def wait_for_services():
                 print(f"Waiting for {name}...")
                 time.sleep(2)
 
-def get_channel_id() -> str:
-    r = httpx.get(
-        f"{MM_URL}/api/v4/teams/name/{MM_TEAM}/channels/name/{MM_CHANNEL}",
-        headers=mm_headers("adam"),
-    )
-    r.raise_for_status()
-    return r.json()["id"]
+def get_channel_id(slug: str = "standup") -> str:
+    return CHANNELS[slug]
 
 def post_chat(bot_name: str, channel_id: str, message: str, is_dm: bool = False):
     httpx.post(
@@ -771,8 +769,8 @@ def main():
                         last_ts = max(last_ts, dm_post["create_at"])
                         handle_dm_message(bot_name, dm_ch_id, dm_post["message"].strip(), bot_map)
 
-        except Exception as e:
-            print("Loop error:", e)
+        except Exception:
+            traceback.print_exc()
         time.sleep(2)
 
 
