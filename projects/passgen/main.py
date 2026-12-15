@@ -1,4 +1,4 @@
-import argparse
+import random
 
 def generate_password(length=8, symbols=False):
     import string
