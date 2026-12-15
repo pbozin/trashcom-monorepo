@@ -6,4 +6,4 @@ def generate_password(length=8, symbols=False):
         chars = string.ascii_letters + string.digits + string.punctuation
     else:
         chars = string.ascii_letters + string.digits
-    return ''.join(string.choice(chars) for _ in range(length))
+    return ''.join(random.choice(chars) for _ in range(length))
