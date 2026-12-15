@@ -1,6 +1,10 @@
+/workspace/
+
 .env
-infra/.env
-infra/.bootstrapped
-infra/bot_tokens.json
-workspace/repo/*
-workspace/repo/.git
+/infra/.env
+/infra/.bootstrapped
+/infra/bot_tokens.json
+
+__pycache__/
+*.py[cod]
+.pytest_cache/
