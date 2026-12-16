@@ -8,11 +8,12 @@ def test_generate_conversation_starter():
 
 def test_main_with_no_topics():
     # Simulate no topics available
-    original_topics = main.topics
+    original_topics = main.topics if hasattr(main, 'topics') else None
     main.topics = []
     try:
         main()
     except Exception as e:
         assert str(e) == 'Error: No topics available'
     finally:
-        main.topics = original_topics
+        if original_topics is not None:
+            main.topics = original_topics
