@@ -12,7 +12,10 @@ from mm_tools import (
     get_dm_channels_for_bot,
 )
 from gh_tools import get_repo
+from vk_tools import get_tickets_by_stage
 from blogic import (
+    REPO_LOCK,
+    brainstorm_sprint,
     claim_next_card,
     dispatch_mention,
     handle_dm_message,
@@ -33,6 +36,7 @@ def main():
     last_ts = int(time.time() * 1000)
     last_board_scan = time.time()
     last_banter = time.time()
+    last_work_time = time.time()
     next_banter_in = random.randint(3, 9) * 100
 
     post_chat(
@@ -92,6 +96,14 @@ def main():
                 last_banter = time.time()
                 next_banter_in = random.randint(3, 9) * 100
                 run_in_bg(watercooler_banter, channel_id)
+
+            # 5. Brainstorm new project when board is empty
+            if REPO_LOCK.locked():
+                last_work_time = time.time()
+            elif time.time() - last_work_time >= 900:
+                if not get_tickets_by_stage(("to-do", "to do", "todo", "backlog", "doing", "progress", "review")):
+                    last_work_time = time.time()
+                    run_in_bg(brainstorm_sprint, channel_id)
 
         except Exception:
             traceback.print_exc()

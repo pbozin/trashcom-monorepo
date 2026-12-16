@@ -2,6 +2,7 @@ import os
 import re
 import json
 import httpx
+import time
 import threading
 import random
 import traceback
@@ -87,17 +88,18 @@ def watercooler_banter(channel_id: str):
 
     msg1 = ask_bot(
         b1,
-        f"Start brief office small talk in #standup. Topic: {topic} "
-        f"(1 short sentence, NO code blocks, do NOT use @ or # symbols).",
+        f"You are {b1}. Say something brief to {b2} in #standup (do NOT address yourself). "
+        f"Topic: {topic} (1 short and witty, sentence, NO code blocks, do NOT use @ or # symbols).",
         extra_context=get_live_studio_context(),
     )
+
     msg1 = re.sub(r"[@#]", "", msg1).strip()
     post_chat(b1, channel_id, msg1)
 
     msg2 = ask_bot(
         b2,
         f"{b1} just said in #standup: \"{msg1}\". Reply briefly in character "
-        f"(1 short sentence, NO code blocks, do NOT use @ or # symbols).",
+        f"(1 short and witty sentence, NO code blocks, do NOT use @ or # symbols).",
         extra_context=get_live_studio_context(),
     )
     msg2 = re.sub(r"[@#]", "", msg2).strip()
@@ -142,7 +144,7 @@ def ask_bot(bot_name: str, instruction: str, code_only: bool = False, extra_cont
     prompt = (
         f"Recent #standup chat history:\n{transcript}\n"
         f"{context_block}\n"
-        f"Current task/message for @{bot_name}:\n{instruction}{chat_guard}"
+        f"You are @{bot_name}. Current task/message for you:\n{instruction}{chat_guard}"
     )
     target_url = CODER_OLLAMA_URL if use_coder else OLLAMA_URL
     target_model = CODER_MODEL if use_coder else MODEL
@@ -172,7 +174,47 @@ def ask_bot(bot_name: str, instruction: str, code_only: bool = False, extra_cont
     reply = r.json()["response"].strip()
     if code_only:
         reply = reply.replace("```python", "").replace("```", "").strip()
+    elif not use_coder:
+        reply = reply.strip('"').strip("'").strip()
     return reply
+
+
+def brainstorm_sprint(channel_id: str):
+    """Admin inspects existing projects, invents a fresh Python CLI app, and kicks off a sprint."""
+    if REPO_LOCK.locked():
+        post_chat(ADMIN_BOT, channel_id, "We already have a sprint in progress—will brainstorm once the board clears!")
+        return
+
+    projects_root = os.path.join(REPO_DIR, "projects")
+    existing = sorted(os.listdir(projects_root)) if os.path.exists(projects_root) else []
+
+    idea_prompt = (
+        f"Existing projects in `projects/`: {existing}\n"
+        f"Invent ONE brand-new, small, self-contained Python CLI project (not in the existing list) "
+        f"that fits a humorous corporate dev shop (e.g., excuse generator, meeting-time-waster calculator, "
+        f"standup buzzword bingo, passive-aggressive email linter, or deploy-on-friday risk checker).\n"
+        f"Return ONLY valid JSON in this exact format:\n"
+        f'{{"slug": "kebab-case-name", "pitch": "One clear sentence describing what main.py should do"}}'
+    )
+    raw = ask_bot(ADMIN_BOT, idea_prompt, use_coder=True)
+    try:
+        data = extract_json(raw)
+        slug = re.sub(r"[^a-z0-9\-]", "", data.get("slug", "").lower().strip())
+        pitch = data.get("pitch", "").strip()
+        if not slug or not pitch or slug in existing:
+            raise ValueError("Invalid or duplicate brainstorm idea")
+    except Exception:
+        slug = f"tool-{int(time.time()) % 10000}"
+        pitch = "A Python CLI tool that calculates how many hours were wasted in status meetings and prints a sarcastic productivity score."
+
+    idea_note = ask_bot(
+        ADMIN_BOT,
+        f"Announce in 1-2 short sentences (NO code blocks, do NOT use @ or # symbols) that you just brainstormed a new product `{slug}`: {pitch}, and you're spinning up the sprint tickets now!",
+    )
+    idea_note = re.sub(r"[@#]", "", idea_note).strip()
+    post_chat(ADMIN_BOT, channel_id, idea_note)
+
+    run_real_sprint(channel_id, slug, pitch)
 
 
 def devel_apply_code(project_rel_dir: str, branch_name: str, prompt: str, retry_hint: str, commit_msg: str) -> bool:
@@ -506,6 +548,8 @@ def dispatch_mention(room_id: str, sender: str, msg: str):
         run_in_bg(handle_admin_mention, room_id, int(pr_hit.group(1)))
     elif f"@{DEV_BOT}" in low and pr_hit and sender != f"@{DEV_BOT}":
         run_in_bg(handle_developer_mention, room_id, int(pr_hit.group(1)), msg)
+    elif sender == "@founder" and ("brainstorm" in low):
+        run_in_bg(brainstorm_sprint, room_id)
     elif sender == "@founder":
         if any(tag in low for tag in ("@all", "@channel", "@here")):
             post_chat(ADMIN_BOT, room_id, ask_bot(ADMIN_BOT, f"Founder addressed the whole team (@all): \"{msg}\". Reply on behalf of the team in character.", extra_context=get_live_studio_context()))
