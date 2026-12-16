@@ -97,12 +97,16 @@ def ask_bot(bot_name: str, instruction: str, code_only: bool = False, extra_cont
         "prompt": prompt,
         "stream": False,
         "keep_alive": -1,
-        "options": {"temperature": 0.2 if use_coder else 0.6},
+        "options": {
+            "temperature": 0.2 if use_coder else 0.6,
+            "num_ctx": 4096 if use_coder else 2048,
+            "num_predict": 1200 if use_coder else 256,
+        },
     }
     if use_coder:
         payload["format"] = "json"
 
-    r = httpx.post(f"{target_url}/api/generate", json=payload, timeout=300.0)
+    r = httpx.post(f"{target_url}/api/generate", json=payload, timeout=1200.0)
     r.raise_for_status()
     reply = r.json()["response"].strip()
     if code_only:

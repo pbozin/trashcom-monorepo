@@ -60,12 +60,18 @@ The dozen officers lined up in a curved line around Jeff, putting on opaque glas
 
 ### Trashcom Monorepo
 
-To save taxpayer expenses, one GPU switches postures and accents to act as your Scrum Admin (`@adam`), Python Developer (`@dave`), and QA Engineer (`@trus`) across **Mattermost**, **Vikunja**, **Ollama**, and **GitHub**.
+A resistive space heater and a Mac Pro "Trashcan" are both 100% thermally efficient: every watt drawn from the wall becomes heat in the room. The only difference is that a heating coil does nothing while warming your apartment, whereas this silicon switches postures and accents to act as your Scrum Admin (`@adam`), Developer (`@dave`), and QA Engineer (`@trus`) across **Mattermost**, **Vikunja**, **Ollama**, and **GitHub**.
+
+Same 400W of heat, except it also plans sprints, writes code and unit tests, argues over 1-second race conditions, and merges its own PRs.
 
 ```bash
 cp .env.example .env
-docker compose up -d
+
+vi .env  # adjust .env with favorite editor
+
+docker compose up
 ```
 
-Reply `build coffee-cup: enforce a strict 5-minute cooldown between sips and threaten to report impatient users` in `#standup` to watch them ship it.
+
+Reply `build coffee-cup: enforce a strict 5-minute cooldown between sips and threaten to report impatient users` in `#standup` to keep the heatsink warm.
 
