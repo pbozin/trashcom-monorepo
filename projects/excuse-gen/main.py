@@ -15,7 +15,7 @@ def generate_excuse(seed=None):
 
     return f'Excuse: {tech_component} is down due to {blocker}. Stay tuned for updates. #TechBuzz #Standup'
 
-if __name__ == '__main__':
+def main():
     import argparse
     parser = argparse.ArgumentParser(description='Generate a standup excuse')
     parser.add_argument('--count', type=int, default=1, help='Number of excuses to generate')
@@ -24,3 +24,6 @@ if __name__ == '__main__':
 
     for _ in range(args.count):
         print(generate_excuse(args.seed))
+
+if __name__ == '__main__':
+    main()
