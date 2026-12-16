@@ -1,0 +1,100 @@
+import time
+import httpx
+from config import (
+    MM_URL,
+    VIKUNJA_URL,
+    BOT_TOKENS,
+    CHANNELS,
+    add_history,
+    add_dm_history,
+)
+
+
+def mm_headers(bot_name: str):
+    return {"Authorization": f"Bearer {BOT_TOKENS[bot_name]}"}
+
+
+def wait_for_services():
+    for name, url in [("Mattermost", f"{MM_URL}/api/v4/system/ping"), ("Vikunja", f"{VIKUNJA_URL}/api/v1/info")]:
+        while True:
+            try:
+                if httpx.get(url, timeout=3.0).status_code == 200:
+                    print(f"{name} is ready!")
+                    break
+            except Exception:
+                print(f"Waiting for {name}...")
+                time.sleep(2)
+
+
+def get_channel_id(slug: str = "standup") -> str:
+    return CHANNELS[slug]
+
+
+def post_chat(bot_name: str, channel_id: str, message: str, is_dm: bool = False):
+    httpx.post(
+        f"{MM_URL}/api/v4/posts",
+        headers=mm_headers(bot_name),
+        json={"channel_id": channel_id, "message": message},
+    ).raise_for_status()
+    if is_dm:
+        add_dm_history(bot_name, f"@{bot_name}", message)
+        print(f"[DM -> {bot_name}] {message}")
+    else:
+        add_history(f"@{bot_name}", message)
+        print(f"[{bot_name}] {message}")
+
+
+def get_bot_user_map() -> dict:
+    """Returns dynamic mapping of {bot_username: mattermost_user_id}."""
+    mapping = {}
+    for name in BOT_TOKENS:
+        r = httpx.get(f"{MM_URL}/api/v4/users/me", headers=mm_headers(name))
+        r.raise_for_status()
+        mapping[name] = r.json()["id"]
+    return mapping
+
+
+def get_new_posts(
+    channel_id: str,
+    bot_name: str,
+    bot_user_ids: set,
+    after_ts: int,
+    allow_bot_mentions: bool = False,
+) -> list:
+    r = httpx.get(
+        f"{MM_URL}/api/v4/channels/{channel_id}/posts",
+        headers=mm_headers(bot_name),
+        params={"per_page": 10},
+    )
+    if r.status_code != 200:
+        return []
+    data = r.json()
+    new_posts = []
+    for post_id in reversed(data.get("order", [])):
+        post = data["posts"][post_id]
+        if post["create_at"] <= after_ts:
+            continue
+        is_human = post["user_id"] not in bot_user_ids
+        has_mention = any(f"@{name}" in post["message"].lower() for name in BOT_TOKENS)
+        if is_human or (allow_bot_mentions and has_mention):
+            new_posts.append(post)
+    return new_posts
+
+
+def get_dm_channels_for_bot(bot_name: str, bot_user_id: str) -> list:
+    """Discovers all Direct Message (type == 'D') channel IDs for a given bot."""
+    r = httpx.get(f"{MM_URL}/api/v4/users/{bot_user_id}/channels", headers=mm_headers(bot_name))
+    if r.status_code != 200:
+        return []
+    return [ch["id"] for ch in r.json() if ch.get("type") == "D"]
+
+
+def open_bot_to_bot_dm(sender: str, recipient: str, bot_map: dict) -> str:
+    """Creates/fetches a real Mattermost Direct Message channel between two bots."""
+    r = httpx.post(
+        f"{MM_URL}/api/v4/channels/direct",
+        headers=mm_headers(sender),
+        json=[bot_map[sender], bot_map[recipient]],
+    )
+    r.raise_for_status()
+    return r.json()["id"]
