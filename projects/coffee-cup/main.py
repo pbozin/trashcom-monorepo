@@ -8,6 +8,6 @@ class CoffeeCup:
             time_since_last_sip = datetime.now() - self.last_sip_time
             if time_since_last_sip < timedelta(minutes=5):
                 remaining_time = timedelta(minutes=5) - time_since_last_sip
-                minutes, seconds = divmod(remaining_time.seconds + 1, 60)
+                minutes, seconds = divmod(remaining_time.seconds, 60)
                 raise Exception(f'Cooldown period not over. Wait {minutes} minutes and {seconds} seconds before sipping again.')
         self.last_sip_time = datetime.now()
