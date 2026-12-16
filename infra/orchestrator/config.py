@@ -2,6 +2,9 @@ import os
 import json
 import yaml
 from dotenv import load_dotenv
+import threading
+
+HISTORY_LOCK = threading.Lock()
 
 load_dotenv()
 
@@ -42,7 +45,6 @@ ADMIN_BOT = get_bot_by_role("admin")
 DEV_BOT = get_bot_by_role("developer")
 TESTER_BOT = get_bot_by_role("tester")
 
-
 def pick_responder(text: str) -> str:
     """Routes by explicit @mention first, then by matching bot skills, else falls back to admin."""
     lower = text.lower()
@@ -58,14 +60,15 @@ def pick_responder(text: str) -> str:
 shared_history = []
 dm_histories = {name: [] for name in BOT_CONFIGS}
 
-
 def add_history(speaker: str, text: str):
-    shared_history.append(f"[{speaker}]: {text}")
-    if len(shared_history) > 25:
-        shared_history.pop(0)
-
+    with HISTORY_LOCK:
+        shared_history.append(f"[{speaker}]: {text}")
+        if len(shared_history) > 25:
+            shared_history.pop(0)
 
 def add_dm_history(bot_name: str, speaker: str, text: str):
-    dm_histories.setdefault(bot_name, []).append(f"[{speaker}]: {text}")
-    if len(dm_histories[bot_name]) > 15:
-        dm_histories[bot_name].pop(0)
+    with HISTORY_LOCK:
+        dm_histories.setdefault(bot_name, []).append(f"[{speaker}]: {text}")
+        if len(dm_histories[bot_name]) > 15:
+            dm_histories[bot_name].pop(0)
+

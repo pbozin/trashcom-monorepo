@@ -1,7 +1,7 @@
 import re
 import time
 import traceback
-from config import ADMIN_BOT, DEV_BOT, TESTER_BOT, BOT_CONFIGS, add_history
+from config import ADMIN_BOT, DEV_BOT, TESTER_BOT, add_history
 from mm_tools import (
     wait_for_services,
     get_channel_id,
@@ -12,16 +12,12 @@ from mm_tools import (
 )
 from gh_tools import get_repo
 from blogic import (
-    get_live_studio_context,
-    ask_bot,
     claim_next_card,
     dispatch_mention,
     handle_dm_message,
-    handle_tester_mention,
-    handle_developer_mention,
-    handle_admin_mention,
     resolve_pr_from_review,
     run_real_sprint,
+    run_in_bg,
 )
 
 
@@ -54,22 +50,23 @@ def main():
                     body = text[6:].strip()
                     raw_slug, pitch = body.split(":", 1) if ":" in body else ("custom-app", body)
                     slug = re.sub(r"[^a-z0-9\-]", "", raw_slug.lower().strip()) or "custom-app"
-                    run_real_sprint(channel_id, slug, pitch.strip())
+                    run_in_bg(run_real_sprint, channel_id, slug, pitch.strip())
                 elif sender == "@founder" and text.lower().startswith("review"):
                     pr_match = re.search(r"#?(\d+)", text)
                     if pr_match:
-                        resolve_pr_from_review(channel_id, int(pr_match.group(1)))
+                        run_in_bg(resolve_pr_from_review, channel_id, int(pr_match.group(1)))
                     else:
                         open_prs = list(get_repo().get_pulls(state="open"))
                         if open_prs:
-                            resolve_pr_from_review(channel_id, open_prs[0].number)
+                            run_in_bg(resolve_pr_from_review, channel_id, open_prs[0].number)
                         else:
                             post_chat(ADMIN_BOT, channel_id, "Checked GitHub—there are no open PRs right now!")
-                elif sender == "@founder" and text.lower().startswith("start"):
-                    run_real_sprint(
+                elif sender == "@founder" and text.lower().startswith("start sprint"):
+                    run_in_bg(
+                        run_real_sprint,
                         channel_id,
-                        "hello-universe",
-                        "A Python script main.py with a greet() function that returns 'Hello, Universe!' when run.",
+                        "coffee-cup",
+                        "A Python script that enforces a strict 5-minute cooldown between sips and threaten to report impatient users.",
                     )
                 else:
                     dispatch_mention(channel_id, sender, text)
