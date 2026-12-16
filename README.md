@@ -1,3 +1,8 @@
+<img width="1366" height="768" alt="trashcom" src="https://github.com/user-attachments/assets/597a55ad-d67a-42a1-85cd-c65c4464cda2" />
+
+
+---
+
 # Coffee Time
 
 "You just had your sip twelve seconds ago, therefore, please kindly wait another four minutes and forty-eight seconds for the next one," the Coffee Cup said cheerfully.
