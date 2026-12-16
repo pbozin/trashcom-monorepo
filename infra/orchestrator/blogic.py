@@ -408,7 +408,7 @@ def _extract_ticket_id(pr) -> int | None:
     match = re.search(r"Ticket\s*#(\d+)", pr.body or "", re.IGNORECASE)
     if match:
         return int(match.group(1))
-    branch_match = re.search(r"-t(\d+)\$", pr.head.ref)
+    branch_match = re.search(r"-t(\d+)$", pr.head.ref)
     return int(branch_match.group(1)) if branch_match else None
 
 
@@ -474,6 +474,9 @@ def handle_tester_mention(channel_id: str, pr_number: int):
                 )
                 add_ticket_comment(ticket_id, diag)
                 move_ticket_to_column(ticket_id, ("blocking", "blocked"))
+                ticket = next((t for t in get_project_tasks() if t["id"] == ticket_id), None)
+                if ticket and "Debugger Fix Instructions" not in ticket.get("description", ""):
+                    run_in_bg(debug_blocking_ticket, channel_id, ticket_id)
             post_chat(
                 TESTER_BOT,
                 channel_id,
@@ -514,7 +517,16 @@ def handle_developer_mention(channel_id: str, pr_number: int, trigger_text: str)
                 pr.edit(state="closed")
                 tid = _extract_ticket_id(pr)
                 if tid:
+                    add_ticket_comment(
+                        tid,
+                        f"### Dev Blocker Report (PR #{pr_number} on `{pr.head.ref}`)\n"
+                        f"**Status:** Auto-closed PR #{pr_number} because `{DEV_BOT}` returned no valid file changes.\n"
+                        f"**Trigger / Feedback:** {trigger_text}",
+                    )
                     move_ticket_to_column(tid, ("blocking", "blocked"))
+                    ticket = next((t for t in get_project_tasks() if t["id"] == tid), None)
+                    if ticket and "Debugger Fix Instructions" not in ticket.get("description", ""):
+                        run_in_bg(debug_blocking_ticket, channel_id, tid)
                 post_chat(
                     ADMIN_BOT,
                     channel_id,
@@ -587,7 +599,7 @@ def start_ticket_work(channel_id: str, ticket_id: int):
                 f"Rules:\n"
                 f"- Put application code in `main.py` (or clean modules) and pytest unit tests in `test_main.py`.\n"
                 f"- Keep all imports standard-library only so pytest runs cleanly.\n"
-                f"- Make the content, messages, and logic genuinely witty, detailed, and rich (at least 10-15 varied items/cases, never a 4-item generic placeholder)."
+                f"- Make the content, messages, and logic genuinely witty, detailed, and rich (at least 10-15 varied items/cases, never a 4-item generic placeholder).\n"
                 f"- Return ONLY a valid JSON object mapping filenames to full file contents."
             )
             devel_apply_code(
@@ -634,6 +646,8 @@ def dispatch_mention(room_id: str, sender: str, msg: str):
         run_in_bg(handle_admin_mention, room_id, int(pr_hit.group(1)))
     elif f"@{DEV_BOT}" in low and pr_hit and sender != f"@{DEV_BOT}":
         run_in_bg(handle_developer_mention, room_id, int(pr_hit.group(1)), msg)
+    elif f"@{DEBUGGER_BOT}" in low and ticket_hit and sender != f"@{DEBUGGER_BOT}":
+        run_in_bg(debug_blocking_ticket, room_id, int(ticket_hit.group(1)))
     elif sender == "@founder" and ("brainstorm" in low):
         run_in_bg(brainstorm_sprint, room_id)
     elif sender == "@founder":

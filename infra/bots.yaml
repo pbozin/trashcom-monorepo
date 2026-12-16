@@ -56,7 +56,7 @@ bots:
     role: debugger
     display_name: "Chan (Debugger)"
     bio: "Veteran System Analyst and Debugger at Trashcom"
-    avatar: "infra/avatars/chan.jpg"
+    avatar: "infra/avatars/chan.jpeg"
     temperature: 0.25
     coder_temperature: 0.15
     skills: ["debug", "root-cause", "analyze", "blocker", "blocking"]
