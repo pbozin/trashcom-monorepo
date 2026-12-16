@@ -1,4 +1,4 @@
-from random import choice
+from random import choice, seed
 import datetime
 
 def generate_excuse(seed=None):
