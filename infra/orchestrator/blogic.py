@@ -97,7 +97,7 @@ def extract_json(raw_text: str) -> dict:
 
 
 def ask_bot(bot_name: str, instruction: str, code_only: bool = False, extra_context: str = "", use_coder: bool = False) -> str:
-    transcript = "" if (use_coder or code_only) else "\n".join(shared_history[-12:])
+    transcript = "" if (use_coder or code_only) else "\n".join(shared_history[-35:])
     context_block = f"\nLive studio state:\n{extra_context}\n" if extra_context else ""
     chat_guard = "" if (use_coder or code_only) else "\n(Reply in 1-2 short conversational sentences ONLY. Never output code blocks.)"
     prompt = (
@@ -107,6 +107,13 @@ def ask_bot(bot_name: str, instruction: str, code_only: bool = False, extra_cont
     )
     target_url = CODER_OLLAMA_URL if use_coder else OLLAMA_URL
     target_model = CODER_MODEL if use_coder else MODEL
+    bot_cfg = BOT_CONFIGS.get(bot_name, {})
+    temp = (
+        bot_cfg.get("coder_temperature", 0.2)
+        if use_coder
+        else bot_cfg.get("temperature", 0.6)
+    )
+
     payload = {
         "model": target_model,
         "system": PERSONAS[bot_name],
@@ -114,15 +121,14 @@ def ask_bot(bot_name: str, instruction: str, code_only: bool = False, extra_cont
         "stream": False,
         "keep_alive": -1,
         "options": {
-            "temperature": 0.2 if use_coder else 0.6,
-            "num_ctx": 4096 if use_coder else 2048,
-            "num_predict": 1200 if use_coder else 256,
+            "temperature": float(temp),
         },
     }
+
     if use_coder:
         payload["format"] = "json"
 
-    r = httpx.post(f"{target_url}/api/generate", json=payload, timeout=1200.0)
+    r = httpx.post(f"{target_url}/api/generate", json=payload, timeout=1800.0)
     r.raise_for_status()
     reply = r.json()["response"].strip()
     if code_only:
@@ -149,7 +155,7 @@ def devel_apply_code(project_rel_dir: str, branch_name: str, prompt: str, retry_
 def handle_dm_message(bot_name: str, dm_channel_id: str, user_text: str, bot_map: dict):
     add_dm_history(bot_name, "Founder", user_text)
     live_state = get_live_studio_context()
-    dm_transcript = "\n".join(dm_histories[bot_name][-6:])
+    dm_transcript = "\n".join(dm_histories[bot_name][-15:])
 
     teammates = [f"@{name}" for name in BOT_CONFIGS if name != bot_name]
     names_pattern = "|".join(re.escape(name) for name in BOT_CONFIGS)

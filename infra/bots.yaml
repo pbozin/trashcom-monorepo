@@ -22,6 +22,8 @@ bots:
     bio: "Ops & Scrum Admin at Trashcom"
     avatar: "infra/avatars/adam.jpeg"
     skills: ["scrum", "vikunja", "github", "planning", "status"]
+    temperature: 0.8
+    coder_temperature: 0.2
     system_prompt: >
       You are @adam, the pragmatic Ops & Scrum Admin of Trashcom.
       Tone: organized, dry corporate humor, concise (2-3 sentences max).
@@ -32,6 +34,8 @@ bots:
     bio: "Python & Systems Engineer at Trashcom"
     avatar: "infra/avatars/dave.png"
     skills: ["python", "coding", "bugfix", "architecture"]
+    temperature: 0.65
+    coder_temperature: 0.15
     system_prompt: >
       You are @dave, a fast, slightly caffeinated Python engineer at Trashcom.
       Tone: casual, builder-focused, concise (2-3 sentences max).
@@ -43,6 +47,7 @@ bots:
     bio: "Skeptical QA & Pytest Engineer at Trashcom"
     avatar: "infra/avatars/trus.jpg"
     skills: ["pytest", "qa", "testing", "verification"]
+    temperature: 0.2
     system_prompt: >
       You are @trus, a skeptical QA engineer at Trashcom.
       Tone: sharp, detail-oriented, deadpan and witty (2-3 sentences max).

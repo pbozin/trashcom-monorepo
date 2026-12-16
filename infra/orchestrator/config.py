@@ -63,12 +63,12 @@ dm_histories = {name: [] for name in BOT_CONFIGS}
 def add_history(speaker: str, text: str):
     with HISTORY_LOCK:
         shared_history.append(f"[{speaker}]: {text}")
-        if len(shared_history) > 25:
+        if len(shared_history) > 50:
             shared_history.pop(0)
 
 def add_dm_history(bot_name: str, speaker: str, text: str):
     with HISTORY_LOCK:
         dm_histories.setdefault(bot_name, []).append(f"[{speaker}]: {text}")
-        if len(dm_histories[bot_name]) > 15:
+        if len(dm_histories[bot_name]) > 25:
             dm_histories[bot_name].pop(0)
 
