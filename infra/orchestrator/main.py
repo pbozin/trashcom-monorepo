@@ -15,6 +15,7 @@ from blogic import (
     get_live_studio_context,
     ask_bot,
     claim_next_card,
+    dispatch_mention,
     handle_dm_message,
     handle_tester_mention,
     handle_developer_mention,
@@ -22,22 +23,6 @@ from blogic import (
     resolve_pr_from_review,
     run_real_sprint,
 )
-
-
-def dispatch_mention(room_id: str, sender: str, msg: str):
-    low = msg.lower()
-    pr_hit = re.search(r"pr\s*#(\d+)", low)
-    if f"@{TESTER_BOT}" in low and pr_hit and sender != f"@{TESTER_BOT}":
-        handle_tester_mention(room_id, int(pr_hit.group(1)))
-    elif f"@{DEV_BOT}" in low and pr_hit and sender != f"@{DEV_BOT}":
-        handle_developer_mention(room_id, int(pr_hit.group(1)), msg)
-    elif f"@{ADMIN_BOT}" in low and pr_hit and sender != f"@{ADMIN_BOT}":
-        handle_admin_mention(room_id, int(pr_hit.group(1)))
-    elif sender == "@founder":
-        for bot in BOT_CONFIGS:
-            if f"@{bot}" in low:
-                post_chat(bot, room_id, ask_bot(bot, f"Founder said: \"{msg}\". Reply in character.", extra_context=get_live_studio_context()))
-                break
 
 
 def main():

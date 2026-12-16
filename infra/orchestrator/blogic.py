@@ -96,7 +96,7 @@ def ask_bot(bot_name: str, instruction: str, code_only: bool = False, extra_cont
         "system": PERSONAS[bot_name],
         "prompt": prompt,
         "stream": False,
-        "keep_alive": "5m" if use_coder else -1,
+        "keep_alive": -1,
         "options": {"temperature": 0.2 if use_coder else 0.6},
     }
     if use_coder:
@@ -262,8 +262,9 @@ def handle_tester_mention(channel_id: str, pr_number: int):
         signoff = ask_bot(
             TESTER_BOT,
             f"All pytest tests PASSED on attempt {attempt}/3 for PR #{pr_number}! "
-            f"Reply in 1-2 short sentences (NO code blocks) tagging @{ADMIN_BOT} to merge PR #{pr_number}.",
+            f"Write 1 short sentence addressed directly to @{ADMIN_BOT} (do NOT mention @{DEV_BOT} or @{TESTER_BOT}) to merge PR #{pr_number}.",
         )
+        signoff = re.sub(rf"@({re.escape(DEV_BOT)}|{re.escape(TESTER_BOT)})\b", r"\1", signoff, flags=re.IGNORECASE)
         if f"@{ADMIN_BOT}" not in signoff.lower():
             signoff = f"@{ADMIN_BOT} {signoff}"
         if f"#{pr_number}" not in signoff:
@@ -285,7 +286,7 @@ def handle_tester_mention(channel_id: str, pr_number: int):
             summary = f"@{DEV_BOT} {summary}"
         if f"#{pr_number}" not in summary:
             summary = f"{summary} (PR #{pr_number})"
-        post_chat(TESTER_BOT, channel_id, f"{summary}\n```text\n{test_output[-500:]}\n```")
+        post_chat(TESTER_BOT, channel_id, f"{summary}\n```text\n{test_output}\n```")
     else:
         pr_attempts.pop(pr_number, None)
         post_chat(
@@ -321,7 +322,7 @@ def handle_developer_mention(channel_id: str, pr_number: int, trigger_text: str)
             reply = f"{reply} (PR #{pr_number})"
         post_chat(dev, channel_id, reply)
     else:
-        post_chat(admin, channel_id, f"@founder Blocker alert: @{dev} could not generate changes for PR #{pr_number}.")
+        post_chat(admin, channel_id, f"@founder Blocker alert: {DEV_BOT} could not generate changes for PR #{pr_number}.")
 
 
 def handle_admin_mention(channel_id: str, pr_number: int):
@@ -410,6 +411,8 @@ def start_ticket_work(channel_id: str, ticket_id: int):
 
 def dispatch_mention(room_id: str, sender: str, msg: str):
     low = msg.lower()
+    if "blocker alert" in low:
+        return
     ticket_hit = re.search(r"ticket\s*#(\d+)", low)
     pr_hit = re.search(r"pr\s*#(\d+)", low)
 
@@ -417,10 +420,10 @@ def dispatch_mention(room_id: str, sender: str, msg: str):
         start_ticket_work(room_id, int(ticket_hit.group(1)))
     elif f"@{TESTER_BOT}" in low and pr_hit and sender != f"@{TESTER_BOT}":
         handle_tester_mention(room_id, int(pr_hit.group(1)))
-    elif f"@{DEV_BOT}" in low and pr_hit and sender != f"@{DEV_BOT}":
-        handle_developer_mention(room_id, int(pr_hit.group(1)), msg)
     elif f"@{ADMIN_BOT}" in low and pr_hit and sender != f"@{ADMIN_BOT}":
         handle_admin_mention(room_id, int(pr_hit.group(1)))
+    elif f"@{DEV_BOT}" in low and pr_hit and sender != f"@{DEV_BOT}":
+        handle_developer_mention(room_id, int(pr_hit.group(1)), msg)
     elif sender == "@founder":
         for bot in BOT_CONFIGS:
             if f"@{bot}" in low:
@@ -435,7 +438,7 @@ def claim_next_card(room_id: str):
     if not queued:
         return
     card = queued[0]
-    post_chat(ADMIN_BOT, room_id, f"@{DEV_BOT} Ticket #{card['id']} ({card['title']}) is up next—moved to Doing!")
+    post_chat(ADMIN_BOT, room_id, f"@{DEV_BOT} Ticket #{card['id']} ({card['title']}) is up next!")
 
 
 def run_real_sprint(channel_id: str, project_slug: str, pitch: str):
