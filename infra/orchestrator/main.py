@@ -1,6 +1,7 @@
 import re
 import time
 import traceback
+import random
 from config import ADMIN_BOT, DEV_BOT, TESTER_BOT, add_history
 from mm_tools import (
     wait_for_services,
@@ -16,6 +17,7 @@ from blogic import (
     dispatch_mention,
     handle_dm_message,
     resolve_pr_from_review,
+    watercooler_banter,
     run_real_sprint,
     run_in_bg,
 )
@@ -30,6 +32,8 @@ def main():
     uid_to_bot = {uid: f"@{name}" for name, uid in bot_map.items()}
     last_ts = int(time.time() * 1000)
     last_board_scan = time.time()
+    last_banter = time.time()
+    next_banter_in = random.randint(3, 9) * 100
 
     post_chat(
         ADMIN_BOT,
@@ -82,6 +86,12 @@ def main():
             if time.time() - last_board_scan >= 60:
                 last_board_scan = time.time()
                 claim_next_card(channel_id)
+
+            # 4. Occasional random watercooler banter
+            if time.time() - last_banter >= next_banter_in:
+                last_banter = time.time()
+                next_banter_in = random.randint(3, 9) * 100
+                run_in_bg(watercooler_banter, channel_id)
 
         except Exception:
             traceback.print_exc()

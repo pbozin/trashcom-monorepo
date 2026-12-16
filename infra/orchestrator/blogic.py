@@ -3,6 +3,7 @@ import re
 import json
 import httpx
 import threading
+import random
 import traceback
 from github import Github, Auth
 from config import (
@@ -63,6 +64,44 @@ def run_in_bg(fn, *args, **kwargs):
             traceback.print_exc()
 
     threading.Thread(target=_runner, daemon=True).start()
+
+
+BANTER_TOPICS = [
+    "Complain subtly about the strict 5-minute coffee sip limit in the breakroom.",
+    "Make an overly optimistic corporate buzzword remark about team velocity and synergy.",
+    "Joke about legacy technical debt or a suspiciously flaky unit test.",
+    "Comment on how warm the server room is getting during sprint crunch.",
+]
+
+
+def watercooler_banter(channel_id: str):
+    """Triggers a safe 2-message office banter exchange when the studio is idle."""
+    if REPO_LOCK.locked():
+        return
+    bots = list(BOT_CONFIGS.keys())
+    if len(bots) < 2:
+        return
+
+    b1, b2 = random.sample(bots, 2)
+    topic = random.choice(BANTER_TOPICS)
+
+    msg1 = ask_bot(
+        b1,
+        f"Start brief office small talk in #standup. Topic: {topic} "
+        f"(1 short sentence, NO code blocks, do NOT use @ or # symbols).",
+        extra_context=get_live_studio_context(),
+    )
+    msg1 = re.sub(r"[@#]", "", msg1).strip()
+    post_chat(b1, channel_id, msg1)
+
+    msg2 = ask_bot(
+        b2,
+        f"{b1} just said in #standup: \"{msg1}\". Reply briefly in character "
+        f"(1 short sentence, NO code blocks, do NOT use @ or # symbols).",
+        extra_context=get_live_studio_context(),
+    )
+    msg2 = re.sub(r"[@#]", "", msg2).strip()
+    post_chat(b2, channel_id, msg2)
 
 
 def get_live_studio_context() -> str:
@@ -468,6 +507,9 @@ def dispatch_mention(room_id: str, sender: str, msg: str):
     elif f"@{DEV_BOT}" in low and pr_hit and sender != f"@{DEV_BOT}":
         run_in_bg(handle_developer_mention, room_id, int(pr_hit.group(1)), msg)
     elif sender == "@founder":
+        if any(tag in low for tag in ("@all", "@channel", "@here")):
+            post_chat(ADMIN_BOT, room_id, ask_bot(ADMIN_BOT, f"Founder addressed the whole team (@all): \"{msg}\". Reply on behalf of the team in character.", extra_context=get_live_studio_context()))
+            return
         for bot in BOT_CONFIGS:
             if f"@{bot}" in low:
                 post_chat(bot, room_id, ask_bot(bot, f"Founder said: \"{msg}\". Reply in character.", extra_context=get_live_studio_context()))
