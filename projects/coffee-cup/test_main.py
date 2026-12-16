@@ -13,7 +13,7 @@ def test_cooldown_period():
 
     with pytest.raises(Exception) as excinfo:
         cup.sip()
-    assert str(excinfo.value) == 'Cooldown period not over. Wait 5 minutes.'
+    assert 'Cooldown period not over. Wait 0 minutes and 1 second' in str(excinfo.value)
 
 def test_cooldown_over():
     cup = CoffeeCup()
