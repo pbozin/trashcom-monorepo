@@ -4,4 +4,5 @@ pydantic>=2.7.0
 python-dotenv>=1.0.1
 PyGithub>=2.3.0
 pytest>=8.0.0
-pyyaml
+pyyaml>=6.0.5
+pylint>= 4.2.0

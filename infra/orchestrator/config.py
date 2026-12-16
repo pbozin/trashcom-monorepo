@@ -35,15 +35,15 @@ CHANNELS = STATE["channels"]
 
 PERSONAS = {name: cfg["system_prompt"].strip() for name, cfg in BOT_CONFIGS.items()}
 
-
-def get_bot_by_role(role: str) -> str:
-    """Finds whichever bot username holds 'admin', 'developer', or 'tester'."""
-    return next(name for name, cfg in BOT_CONFIGS.items() if cfg.get("role") == role)
-
+def get_bot_by_role(role: str, default: str | None = None) -> str | None:
+    """Finds whichever bot username holds the given role, or returns default."""
+    return next((name for name, cfg in BOT_CONFIGS.items() if cfg.get("role") == role), default)
 
 ADMIN_BOT = get_bot_by_role("admin")
 DEV_BOT = get_bot_by_role("developer")
 TESTER_BOT = get_bot_by_role("tester")
+DEBUGGER_BOT = get_bot_by_role("debugger")
+
 
 def pick_responder(text: str) -> str:
     """Routes by explicit @mention first, then by matching bot skills, else falls back to admin."""

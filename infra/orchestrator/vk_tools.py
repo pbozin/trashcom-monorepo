@@ -97,8 +97,61 @@ def get_tickets_by_stage(keywords: tuple) -> list[dict]:
     return matched
 
 
+def add_ticket_comment(task_id: int, comment_text: str):
+    """Posts a diagnostic or debugging comment onto a Vikunja ticket."""
+    httpx.put(
+        f"{VIKUNJA_URL}/api/v1/tasks/{task_id}/comments",
+        headers=vk_headers(),
+        json={"comment": comment_text},
+        timeout=15.0,
+    ).raise_for_status()
+
+
+def get_ticket_comments(task_id: int) -> str:
+    """Fetches all comments on a Vikunja ticket formatted for an LLM debugger."""
+    r = httpx.get(
+        f"{VIKUNJA_URL}/api/v1/tasks/{task_id}/comments",
+        headers=vk_headers(),
+        timeout=15.0,
+    )
+    if r.status_code != 200:
+        return ""
+    comments = r.json() or []
+    return "\n\n---\n".join(c.get("comment", "") for c in comments if c.get("comment"))
+
+
+def ensure_bucket(title: str = "Blocking"):
+    """Creates a Kanban bucket on the default project view if it does not exist yet."""
+    view_id, buckets = kanban_buckets(VIKUNJA_PROJECT_ID)
+    if not view_id:
+        return
+    if any(isinstance(b, dict) and b.get("title", "").strip().lower() == title.lower() for b in buckets):
+        return
+    done_bucket = next((b for b in buckets if isinstance(b, dict) and "done" in b.get("title", "").lower()), None)
+    pos = (done_bucket["position"] + 100) if done_bucket and done_bucket.get("position") else 9999
+    httpx.post(
+        f"{VIKUNJA_URL}/api/v2/projects/{VIKUNJA_PROJECT_ID}/views/{view_id}/buckets",
+        headers=vk_headers(),
+        json={"title": title, "position": pos},
+        timeout=15.0,
+    ).raise_for_status()
+
+
+def update_ticket(task_id: int, title: str, description: str, done: bool = False):
+    """Updates a Vikunja ticket's title, description, and done status."""
+    httpx.post(
+        f"{VIKUNJA_URL}/api/v1/tasks/{task_id}",
+        headers=vk_headers(),
+        json={"title": title, "description": description, "done": done},
+        timeout=15.0,
+    ).raise_for_status()
+
+
 def move_ticket_to_column(task_id: int, column_keywords: tuple = ("progress", "doing")):
-    """Moves a task into the matching Kanban bucket via Vikunja's bucket tasks endpoint."""
+    """Moves a task into the matching Kanban bucket, auto-creating 'Blocking' if needed."""
+    if any("block" in k for k in column_keywords):
+        ensure_bucket("Blocking")
+
     view_id, buckets = kanban_buckets(VIKUNJA_PROJECT_ID)
     if not view_id:
         return
@@ -118,3 +171,4 @@ def move_ticket_to_column(task_id: int, column_keywords: tuple = ("progress", "d
     )
     if r_move.status_code not in (200, 201):
         print(f"[vikunja] Failed to move task #{task_id} ({r_move.status_code}): {r_move.text}")
+

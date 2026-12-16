@@ -29,18 +29,30 @@ def apply_and_push_files(project_rel_dir: str, files_map: dict, branch_name: str
     return True
 
 
-def run_pytest(project_rel_dir: str, max_chars: int = 1200) -> tuple[bool, str]:
-    """Isolated pytest runner returning (passed, trimmed_output)."""
-    project_abs_dir = os.path.join(REPO_DIR, project_rel_dir)
-    res = subprocess.run(
-        ["pytest", "-v", "-p", "no:cacheprovider"],
-        cwd=project_abs_dir,
-        env={**os.environ, "PYTHONPATH": ".", "PYTHONDONTWRITEBYTECODE": "1"},
+def run_pytest(project_rel_dir: str) -> tuple[bool, str]:
+    abs_dir = os.path.join(REPO_DIR, project_rel_dir)
+
+    lint = subprocess.run(
+        ["pylint", "-E", "."],
+        cwd=abs_dir,
+        env={**os.environ, "PYTHONPATH": abs_dir},
         capture_output=True,
         text=True,
+        timeout=30,
     )
-    output = (res.stdout + "\n" + res.stderr).strip()[-max_chars:]
-    return (res.returncode == 0), output
+    if lint.returncode != 0:
+        lint_out = (lint.stdout + "\n" + lint.stderr).strip()
+        return False, f"pylint -E failed:\n{lint_out[-1200:]}"
+
+    res = subprocess.run(
+        ["pytest", "-v"],
+        cwd=abs_dir,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    output = (res.stdout + "\n" + res.stderr).strip()
+    return (res.returncode == 0), output[-1200:]
 
 
 def merge_pr_and_sync_main(pr):

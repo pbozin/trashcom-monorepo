@@ -86,6 +86,14 @@ with httpx.Client(base_url=f"{VIKUNJA_URL}/api/v1", timeout=30.0) as client:
                 headers=v2_headers,
                 json={"title": "Review", "position": pos},
             ).raise_for_status()
+        if not any(b.get("title", "").lower() == "blocking" for b in buckets):
+            done_bucket = next((b for b in buckets if "done" in b.get("title", "").lower()), None)
+            pos = (done_bucket["position"] + 100) if done_bucket and done_bucket.get("position") else 9999
+            httpx.post(
+                f"{VIKUNJA_URL}/api/v2/projects/{project_id}/views/{view_id}/buckets",
+                headers=v2_headers,
+                json={"title": "Blocking", "position": pos},
+            ).raise_for_status()
 
     # 3. Fetch founder user ID and valid API permission routes
     user_id = client.get("/user").json()["id"]

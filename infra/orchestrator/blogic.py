@@ -15,6 +15,7 @@ from config import (
     ADMIN_BOT,
     TESTER_BOT,
     DEV_BOT,
+    DEBUGGER_BOT,
     GITHUB_TOKEN,
     GITHUB_REPO,
     REPO_DIR,
@@ -28,8 +29,11 @@ from config import (
 from mm_tools import post_chat, open_bot_to_bot_dm
 from vk_tools import (
     create_ticket,
+    update_ticket,
     close_ticket,
     move_ticket_to_column,
+    add_ticket_comment,
+    get_ticket_comments,
     get_board_summary,
     get_project_tasks,
     get_tickets_by_stage,
@@ -91,6 +95,7 @@ def watercooler_banter(channel_id: str):
         f"You are {b1}. Say something brief to {b2} in #standup (do NOT address yourself). "
         f"Topic: {topic} (1 short and witty, sentence, NO code blocks, do NOT use @ or # symbols).",
         extra_context=get_live_studio_context(),
+        include_history=False
     )
 
     msg1 = re.sub(r"[@#]", "", msg1).strip()
@@ -101,6 +106,7 @@ def watercooler_banter(channel_id: str):
         f"{b1} just said in #standup: \"{msg1}\". Reply briefly in character "
         f"(1 short and witty sentence, NO code blocks, do NOT use @ or # symbols).",
         extra_context=get_live_studio_context(),
+        include_history=False
     )
     msg2 = re.sub(r"[@#]", "", msg2).strip()
     post_chat(b2, channel_id, msg2)
@@ -137,8 +143,8 @@ def extract_json(raw_text: str) -> dict:
     return merged
 
 
-def ask_bot(bot_name: str, instruction: str, code_only: bool = False, extra_context: str = "", use_coder: bool = False) -> str:
-    transcript = "" if (use_coder or code_only) else "\n".join(shared_history[-35:])
+def ask_bot(bot_name: str, instruction: str, code_only: bool = False, extra_context: str = "", use_coder: bool = False, include_history: bool = True) -> str:
+    transcript = "" if (use_coder or code_only or not include_history) else "\n".join(shared_history[-30:])
     context_block = f"\nLive studio state:\n{extra_context}\n" if extra_context else ""
     chat_guard = "" if (use_coder or code_only) else "\n(Reply in 1-2 short conversational sentences ONLY. Never output code blocks.)"
     prompt = (
@@ -188,11 +194,21 @@ def brainstorm_sprint(channel_id: str):
     projects_root = os.path.join(REPO_DIR, "projects")
     existing = sorted(os.listdir(projects_root)) if os.path.exists(projects_root) else []
 
+    THEMES = [
+        "passive-aggressive office politics",
+        "over-engineered developer productivity metrics",
+        "suspiciously strict breakroom appliance rules",
+        "fake enterprise agile buzzword generators",
+        "catastrophic Friday deployment risk calculators",
+        "bureaucratic excuse & delay automation",
+    ]
+    seed_theme = random.choice(THEMES)
     idea_prompt = (
         f"Existing projects in `projects/`: {existing}\n"
         f"Invent ONE brand-new, small, self-contained Python CLI project (not in the existing list) "
         f"that fits a humorous corporate dev shop (e.g., excuse generator, meeting-time-waster calculator, "
         f"standup buzzword bingo, passive-aggressive email linter, or deploy-on-friday risk checker).\n"
+        f"Theme inspiration: {seed_theme}\n"
         f"Return ONLY valid JSON in this exact format:\n"
         f'{{"slug": "kebab-case-name", "pitch": "One clear sentence describing what main.py should do"}}'
     )
@@ -279,6 +295,54 @@ def handle_dm_message(bot_name: str, dm_channel_id: str, user_text: str, bot_map
             )
             followup = re.sub(r"^\[?@?" + re.escape(bot_name) + r"\]?:\s*", "", followup, flags=re.IGNORECASE).strip()
             post_chat(bot_name, dm_channel_id, followup, is_dm=True)
+
+
+def debug_blocking_ticket(channel_id: str, ticket_id: int):
+    """Debugger (@chan) reads blocker comments + project files, diagnoses root cause, and re-queues ticket."""
+    if not DEBUGGER_BOT:
+        post_chat(ADMIN_BOT, channel_id, "No debugger bot configured in bots.yaml!")
+        return
+
+    with REPO_LOCK:
+        ticket = next((t for t in get_project_tasks() if t["id"] == ticket_id), None)
+        if not ticket:
+            post_chat(DEBUGGER_BOT, channel_id, f"Could not find Ticket #{ticket_id} on Vikunja.")
+            return
+
+        title = ticket.get("title", "")
+        desc = ticket.get("description", "")
+        comments = get_ticket_comments(ticket_id)
+        slug_match = re.search(r"\[([a-z0-9\-]+)\]", title.lower())
+        project_slug = slug_match.group(1) if slug_match else "custom-app"
+        project_abs_dir = os.path.join(REPO_DIR, "projects", project_slug)
+
+        sync_monorepo()
+        code_snapshot = read_project_files(project_abs_dir)
+
+        diag_prompt = (
+            f"Analyze blocked Vikunja Ticket #{ticket_id}: {title}\n"
+            f"Original Spec:\n{desc}\n\n"
+            f"Blocker & Test Comments:\n{comments or '(No comments yet)'}\n\n"
+            f"Current files on `main` in `projects/{project_slug}/`:\n{code_snapshot}\n\n"
+            f"Identify the exact root cause of why the previous PR failed `pylint -E` / `pytest` or failed to produce changes, "
+            f"and provide concrete, step-by-step fix instructions for {DEV_BOT}. Keep it concise and actionable."
+        )
+        root_cause = ask_bot(DEBUGGER_BOT, diag_prompt, use_coder=True)
+
+        add_ticket_comment(ticket_id, f"### Root-Cause Analysis by @{DEBUGGER_BOT}\n{root_cause}")
+
+        # Append fix guidance to the ticket description and move back to To-Do so @adam re-assigns it
+        updated_desc = f"{desc}\n\n---\n### Debugger Fix Instructions (@{DEBUGGER_BOT})\n{root_cause}"
+        update_ticket(ticket_id, title, updated_desc, done=False)
+        move_ticket_to_column(ticket_id, ("to-do", "to do", "todo", "backlog"))
+
+        summary = ask_bot(
+            DEBUGGER_BOT,
+            f"Summarize your root-cause diagnosis for Ticket #{ticket_id} in 1-2 short sentences (NO code blocks, do NOT use @ or # symbols) "
+            f"and note that you left fix instructions on the ticket and moved it back to To-Do.",
+        )
+        summary = re.sub(r"[@#]", "", summary).strip()
+        post_chat(DEBUGGER_BOT, channel_id, summary)
 
 
 def resolve_pr_from_review(channel_id: str, pr_number: int):
@@ -398,10 +462,22 @@ def handle_tester_mention(channel_id: str, pr_number: int):
             post_chat(TESTER_BOT, channel_id, f"{summary}\n```text\n{test_output}\n```")
         else:
             pr_attempts.pop(pr_number, None)
+            pr.edit(state="closed")
+            if ticket_id:
+                diag = (
+                    f"### QA / Dev Blocker Report (PR #{pr_number} on `{pr.head.ref}`)\n"
+                    f"**Status:** Auto-closed PR #{pr_number} after 3 failed attempts.\n"
+                    f"**Instructions for Debugger (`@chan`):** Inspect the failing assertion or syntax error below, "
+                    f"review `projects/{project_rel_dir.split('/')[-1]}/` on `main` (or branch `{pr.head.ref}`), "
+                    f"and propose a root-cause fix before moving back to `To-Do`.\n\n"
+                    f"```text\n{test_output[-1500:]}\n```"
+                )
+                add_ticket_comment(ticket_id, diag)
+                move_ticket_to_column(ticket_id, ("blocking", "blocked"))
             post_chat(
                 TESTER_BOT,
                 channel_id,
-                f"@founder Blocker alert: PR #{pr_number} still failed QA after 3 attempts. Leaving PR open for your review!\n"
+                f"@founder Blocker alert: PR #{pr_number} failed QA 3 times—closed PR and moved Ticket #{ticket_id or '?'} to **Blocking** so the queue keeps moving!\n"
                 f"```text\n{test_output[-500:]}\n```",
             )
 
@@ -434,7 +510,16 @@ def handle_developer_mention(channel_id: str, pr_number: int, trigger_text: str)
                     reply = f"{reply} (PR #{pr_number})"
                 post_chat(DEV_BOT, channel_id, reply)
             else:
-                post_chat(ADMIN_BOT, channel_id, f"@founder Blocker alert: {DEV_BOT} could not generate changes for PR #{pr_number}.")
+                pr_attempts.pop(pr_number, None)
+                pr.edit(state="closed")
+                tid = _extract_ticket_id(pr)
+                if tid:
+                    move_ticket_to_column(tid, ("blocking", "blocked"))
+                post_chat(
+                    ADMIN_BOT,
+                    channel_id,
+                    f"@founder Blocker alert: {DEV_BOT} could not generate changes for PR #{pr_number}—closed PR and moved Ticket #{tid or '?'} to **Blocking**.",
+                )
         finally:
             CURRENT_DEV_TASK = ""
 
@@ -502,6 +587,7 @@ def start_ticket_work(channel_id: str, ticket_id: int):
                 f"Rules:\n"
                 f"- Put application code in `main.py` (or clean modules) and pytest unit tests in `test_main.py`.\n"
                 f"- Keep all imports standard-library only so pytest runs cleanly.\n"
+                f"- Make the content, messages, and logic genuinely witty, detailed, and rich (at least 10-15 varied items/cases, never a 4-item generic placeholder)."
                 f"- Return ONLY a valid JSON object mapping filenames to full file contents."
             )
             devel_apply_code(
@@ -637,6 +723,7 @@ def run_real_sprint(channel_id: str, project_slug: str, pitch: str):
                 f"- Put application code in `main.py` (or clean modules) and pytest unit tests in `test_main.py`.\n"
                 f"- Keep all imports standard-library only so pytest runs cleanly.\n"
                 f"- For randomized or time-dependent functions, test properties — NEVER assert exact hardcoded random strings.\n"
+                f"- Make the content, messages, and logic genuinely witty, detailed, and rich (at least 10-15 varied items/cases, never a 4-item generic placeholder)."
                 f"- Return ONLY a valid JSON object mapping filenames to full file contents."
             )
             devel_apply_code(
