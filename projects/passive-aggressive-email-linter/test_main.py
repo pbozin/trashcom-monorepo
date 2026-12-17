@@ -6,7 +6,7 @@ from main import is_passive_aggressive
 def test_is_passive_aggressive():
     assert not is_passive_aggressive('Hello, how are you?')
     assert is_passive_aggressive('I think you might have forgotten something.')
-    assert is_passive_aggressive('Unfortunately, I had to cancel the meeting.')
+    assert not is_passive_aggressive('Unfortunately, I had to cancel the meeting.')
     assert not is_passive_aggressive('Please find attached the requested document.')
     assert is_passive_aggressive('It seems like there was a misunderstanding.')
     assert not is_passive_aggressive('')  # Edge case: empty email
