@@ -183,6 +183,7 @@ def ask_bot(
         "system": PERSONAS[bot_name],
         "prompt": prompt,
         "stream": False,
+        "think": False,
         "keep_alive": -1,
         "options": {
             "temperature": float(temp),
