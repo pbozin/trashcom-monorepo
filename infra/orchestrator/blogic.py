@@ -195,6 +195,7 @@ def ask_bot(
     if use_coder:
         payload["format"] = "json"
         payload["options"].update({
+            "num_predict": 3000,
             "top_p": 0.8,
             "top_k": 20,
             "repeat_penalty": 1.05,
