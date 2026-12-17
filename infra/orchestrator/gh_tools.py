@@ -3,6 +3,30 @@ import subprocess
 import httpx 
 from config import GITHUB_TOKEN, GITHUB_REPO, REPO_DIR
 from github import Github, Auth
+import re
+
+
+MENTION_RE = re.compile(r"(?<![\w.`])@([a-zA-Z0-9](?:[a-zA-Z0-9-]{0,37}[a-zA-Z0-9])?)\b")
+
+
+def sanitize_github_mentions(text: str) -> str:
+    parts = re.split(r"(```[\s\(\S\)]*?```)", text)
+    for i in range(0, len(parts), 2):
+        parts[i] = MENTION_RE.sub(r"`@\1`", parts[i])
+    return "".join(parts)
+
+
+def create_pr(repo, title: str, body: str, head: str, base: str = "main"):
+    return repo.create_pull(
+        title=title,
+        body=sanitize_github_mentions(body),
+        head=head,
+        base=base,
+    )
+
+
+def comment_on_pr(pr, body: str):
+    return pr.create_issue_comment(sanitize_github_mentions(body))
 
 
 def get_repo():
@@ -48,14 +72,20 @@ def run_pytest(project_rel_dir: str) -> tuple[bool, str]:
         res = subprocess.run(
             ["pytest", "-v"],
             cwd=abs_dir,
+            env={**os.environ, "PYTHONPATH": abs_dir},
             capture_output=True,
             text=True,
             timeout=60,
         )
         return res.returncode == 0, res.stdout + res.stderr
     except subprocess.TimeoutExpired as e:
-        partial = (e.stdout or b"").decode(errors="replace") if isinstance(e.stdout, bytes) else (e.stdout or "")
-        return False, f"pytest timed out after 60s (do NOT use real time.sleep() in unit tests; mock time or use monkeypatch instead).\n{partial}"
+        out = (e.stdout or b"").decode(errors="replace") if isinstance(e.stdout, bytes) else (e.stdout or "")
+        err = (e.stderr or b"").decode(errors="replace") if isinstance(e.stderr, bytes) else (e.stderr or "")
+        partial = (out + "\n" + err).strip()[-1200:]
+        return False, (
+            "pytest timed out after 60s (do NOT use real time.sleep() or infinite loops in tests; "
+            f"mock time or use monkeypatch instead).\n{partial}"
+        )
 
 
 def merge_pr_and_sync_main(pr):
@@ -110,7 +140,6 @@ def infer_project_dir_from_pr(pr) -> str:
 
 def write_project_files(project_abs_dir: str, files_dict: dict, project_rel_dir: str = ""):
     """Writes relative files safely inside project_abs_dir, stripping duplicate project path prefixes."""
-    # Remove any accidental nested projects/ folder or __pycache__ from earlier runs
     nested_dir = os.path.join(project_abs_dir, "projects")
     if os.path.exists(nested_dir):
         subprocess.run(["rm", "-rf", nested_dir], check=True)

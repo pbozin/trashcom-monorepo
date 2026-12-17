@@ -49,6 +49,8 @@ from gh_tools import (
     read_project_files,
     checkout_branch,
     create_feature_branch,
+    create_pr,
+    comment_on_pr,
     run_git,
     run_pytest,
     get_repo,
@@ -192,6 +194,11 @@ def ask_bot(
 
     if use_coder:
         payload["format"] = "json"
+        payload["options"].update({
+            "top_p": 0.8,
+            "top_k": 20,
+            "repeat_penalty": 1.05,
+        })
 
     r = httpx.post(f"{target_url}/api/generate", json=payload, timeout=1800.0)
     r.raise_for_status()
@@ -388,7 +395,7 @@ def post_pr_and_ticket_note(pr, ticket_id: int | None, note: str):
     """Posts identical diagnostic/review notes to both GitHub PR comments and Vikunja ticket comments."""
     if pr is not None:
         try:
-            pr.create_issue_comment(note)
+            comment_on_pr(pr, note)
         except Exception as e:
             print(f"[github] Failed to comment on PR #{pr.number}: {e}")
     if ticket_id:
@@ -664,7 +671,8 @@ def start_ticket_work(channel_id: str, ticket_id: int):
                 commit_msg=f"feat({project_slug}): {title}",
             )
 
-            pr = repo.create_pull(
+            pr = create_pr(
+                repo=repo,
                 title=f"feat({project_slug}): {title}",
                 body=f"Closes Vikunja Ticket #{ticket_id}.\n\n{desc}",
                 head=branch_name,
@@ -822,7 +830,8 @@ def run_real_sprint(channel_id: str, project_slug: str, pitch: str):
                 retry_hint=f"You MUST implement Ticket #{ticket['id']} ({item['title']}: {item['spec']}) in `{project_rel_dir}/`.",
                 commit_msg=f"feat({project_slug}): {item['title']}",
             )
-            pr = repo.create_pull(
+            pr = create_pr(
+                repo=repo,
                 title=f"feat({project_slug}): {item['title']}",
                 body=f"Closes Vikunja Ticket #{ticket['id']}.\n\nSpec: {item['spec']}",
                 head=branch_name,
