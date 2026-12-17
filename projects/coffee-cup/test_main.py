@@ -1,10 +1,7 @@
 # test_main.py
 import pytest
 from main import CoffeeCup
-
-@pytest.fixture
-def coffee_cup():
-    return CoffeeCup()
+import time
 
 def test_initial_sip(coffee_cup):
     assert coffee_cup.sip() == 'Sip successful! Enjoy your coffee.'
