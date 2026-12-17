@@ -158,11 +158,11 @@ def update_ticket(task_id: int, title: str, description: str, done: bool = False
 
 
 def link_blocking_ticket(blocker_task_id: int, blocked_task_id: int):
-    """Links blocker_task_id as blocking blocked_task_id in Vikunja."""
+    """Marks blocked_task_id as blocked by blocker_task_id in Vikunja."""
     httpx.put(
-        f"{VIKUNJA_URL}/api/v1/tasks/{blocker_task_id}/relations",
+        f"{VIKUNJA_URL}/api/v1/tasks/{blocked_task_id}/relations",
         headers=vk_headers(),
-        json={"other_task_id": blocked_task_id, "relation_kind": "blocking"},
+        json={"other_task_id": blocker_task_id, "relation_kind": "blocked"},
         timeout=15.0,
     ).raise_for_status()
 

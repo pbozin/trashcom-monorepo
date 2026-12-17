@@ -316,54 +316,6 @@ def handle_dm_message(bot_name: str, dm_channel_id: str, user_text: str, bot_map
             post_chat(bot_name, dm_channel_id, followup, is_dm=True)
 
 
-def debug_blocking_ticket(channel_id: str, ticket_id: int):
-    """Debugger (@chan) reads blocker comments + project files, diagnoses root cause, and re-queues ticket."""
-    if not DEBUGGER_BOT:
-        post_chat(ADMIN_BOT, channel_id, "No debugger bot configured in bots.yaml!")
-        return
-
-    with REPO_LOCK:
-        ticket = next((t for t in get_project_tasks() if t["id"] == ticket_id), None)
-        if not ticket:
-            post_chat(DEBUGGER_BOT, channel_id, f"Could not find Ticket #{ticket_id} on Vikunja.")
-            return
-
-        title = ticket.get("title", "")
-        desc = ticket.get("description", "")
-        comments = get_ticket_comments(ticket_id)
-        slug_match = re.search(r"\[([a-z0-9\-]+)\]", title.lower())
-        project_slug = slug_match.group(1) if slug_match else "custom-app"
-        project_abs_dir = os.path.join(REPO_DIR, "projects", project_slug)
-
-        sync_monorepo()
-        code_snapshot = read_project_files(project_abs_dir)
-
-        diag_prompt = (
-            f"Analyze blocked Vikunja Ticket #{ticket_id}: {title}\n"
-            f"Original Spec:\n{desc}\n\n"
-            f"Blocker & Test Comments:\n{comments or '(No comments yet)'}\n\n"
-            f"Current files on `main` in `projects/{project_slug}/`:\n{code_snapshot}\n\n"
-            f"Identify the exact root cause of why the previous PR failed `pylint -E` / `pytest` or failed to produce changes, "
-            f"and provide concrete, step-by-step fix instructions for {DEV_BOT}. Keep it concise and actionable."
-        )
-        root_cause = ask_bot(DEBUGGER_BOT, diag_prompt, use_coder=True)
-
-        add_ticket_comment(ticket_id, f"### Root-Cause Analysis by @{DEBUGGER_BOT}\n{root_cause}")
-
-        # Append fix guidance to the ticket description and move back to To-Do so @adam re-assigns it
-        updated_desc = f"{desc}\n\n---\n### Debugger Fix Instructions (@{DEBUGGER_BOT})\n{root_cause}"
-        update_ticket(ticket_id, title, updated_desc, done=False)
-        move_ticket_to_column(ticket_id, ("to-do", "to do", "todo", "backlog"))
-
-        summary = ask_bot(
-            DEBUGGER_BOT,
-            f"Summarize your root-cause diagnosis for Ticket #{ticket_id} in 1-2 short sentences (NO code blocks, do NOT use @ or # symbols) "
-            f"and note that you left fix instructions on the ticket and moved it back to To-Do.",
-        )
-        summary = re.sub(r"[@#]", "", summary).strip()
-        post_chat(DEBUGGER_BOT, channel_id, summary)
-
-
 def resolve_pr_from_review(channel_id: str, pr_number: int):
     """Reads Founder's GitHub PR review, directs developer to fix, and pings tester."""
     global CURRENT_DEV_TASK
@@ -431,6 +383,20 @@ def _extract_ticket_id(pr) -> int | None:
     return int(branch_match.group(1)) if branch_match else None
 
 
+def post_pr_and_ticket_note(pr, ticket_id: int | None, note: str):
+    """Posts identical diagnostic/review notes to both GitHub PR comments and Vikunja ticket comments."""
+    if pr is not None:
+        try:
+            pr.create_issue_comment(note)
+        except Exception as e:
+            print(f"[github] Failed to comment on PR #{pr.number}: {e}")
+    if ticket_id:
+        try:
+            add_ticket_comment(ticket_id, note)
+        except Exception as e:
+            print(f"[vikunja] Failed to comment on Ticket #{ticket_id}: {e}")
+
+
 def handle_tester_mention(channel_id: str, pr_number: int):
     """Tester checks out PR branch, runs pytest, and tags Admin, Developer, or Founder."""
     with REPO_LOCK:
@@ -478,20 +444,25 @@ def handle_tester_mention(channel_id: str, pr_number: int):
                 summary = f"@{DEV_BOT} {summary}"
             if f"#{pr_number}" not in summary:
                 summary = f"{summary} (PR #{pr_number})"
+            post_pr_and_ticket_note(
+                pr,
+                ticket_id,
+                f"### QA Failure (Attempt {attempt}/3 by @{TESTER_BOT})\n{summary}\n\n```text\n{test_output}\n```",
+            )
             post_chat(TESTER_BOT, channel_id, f"{summary}\n```text\n{test_output}\n```")
         else:
             pr_attempts.pop(pr_number, None)
+            diag = (
+                f"### QA / Dev Blocker Report (PR #{pr_number} on `{pr.head.ref}`)\n"
+                f"**Status:** Auto-closed PR #{pr_number} after 3 failed attempts.\n"
+                f"**Instructions for Debugger (`@chan`):** Inspect the failing assertion or syntax error below, "
+                f"review `projects/{project_rel_dir.split('/')[-1]}/` on `main` (or branch `{pr.head.ref}`), "
+                f"and propose a root-cause fix before moving back to `To-Do`.\n\n"
+                f"```text\n{test_output[-1500:]}\n```"
+            )
+            post_pr_and_ticket_note(pr, ticket_id, diag)
             pr.edit(state="closed")
             if ticket_id:
-                diag = (
-                    f"### QA / Dev Blocker Report (PR #{pr_number} on `{pr.head.ref}`)\n"
-                    f"**Status:** Auto-closed PR #{pr_number} after 3 failed attempts.\n"
-                    f"**Instructions for Debugger (`@chan`):** Inspect the failing assertion or syntax error below, "
-                    f"review `projects/{project_rel_dir.split('/')[-1]}/` on `main` (or branch `{pr.head.ref}`), "
-                    f"and propose a root-cause fix before moving back to `To-Do`.\n\n"
-                    f"```text\n{test_output[-1500:]}\n```"
-                )
-                add_ticket_comment(ticket_id, diag)
                 move_ticket_to_column(ticket_id, ("blocking", "blocked"))
                 ticket = next((t for t in get_project_tasks() if t["id"] == ticket_id), None)
                 if ticket and "Debugger Fix Instructions" not in ticket.get("description", ""):
@@ -533,15 +504,15 @@ def handle_developer_mention(channel_id: str, pr_number: int, trigger_text: str)
                 post_chat(DEV_BOT, channel_id, reply)
             else:
                 pr_attempts.pop(pr_number, None)
-                pr.edit(state="closed")
                 tid = _extract_ticket_id(pr)
+                diag = (
+                    f"### Dev Blocker Report (PR #{pr_number} on `{pr.head.ref}`)\n"
+                    f"**Status:** Auto-closed PR #{pr_number} because `{DEV_BOT}` returned no valid file changes.\n"
+                    f"**Trigger / Feedback:** {trigger_text}"
+                )
+                post_pr_and_ticket_note(pr, tid, diag)
+                pr.edit(state="closed")
                 if tid:
-                    add_ticket_comment(
-                        tid,
-                        f"### Dev Blocker Report (PR #{pr_number} on `{pr.head.ref}`)\n"
-                        f"**Status:** Auto-closed PR #{pr_number} because `{DEV_BOT}` returned no valid file changes.\n"
-                        f"**Trigger / Feedback:** {trigger_text}",
-                    )
                     move_ticket_to_column(tid, ("blocking", "blocked"))
                     ticket = next((t for t in get_project_tasks() if t["id"] == tid), None)
                     if ticket and "Debugger Fix Instructions" not in ticket.get("description", ""):
@@ -553,6 +524,69 @@ def handle_developer_mention(channel_id: str, pr_number: int, trigger_text: str)
                 )
         finally:
             CURRENT_DEV_TASK = ""
+
+
+def debug_blocking_ticket(channel_id: str, ticket_id: int):
+    """Debugger (@chan) reads blocker comments + project files, diagnoses root cause, and re-queues ticket."""
+    if not DEBUGGER_BOT:
+        post_chat(ADMIN_BOT, channel_id, "No debugger bot configured in bots.yaml!")
+        return
+
+    with REPO_LOCK:
+        ticket = next((t for t in get_project_tasks() if t["id"] == ticket_id), None)
+        if not ticket:
+            post_chat(DEBUGGER_BOT, channel_id, f"Could not find Ticket #{ticket_id} on Vikunja.")
+            return
+
+        title = ticket.get("title", "")
+        desc = ticket.get("description", "")
+        if "Debugger Fix Instructions" in desc:
+            post_chat(DEBUGGER_BOT, channel_id, f"@founder Ticket #{ticket_id} already went through debugging once and is still blocked—leaving in **Blocking** for your review.")
+            return
+
+        comments = get_ticket_comments(ticket_id)
+        slug_match = re.search(r"\[([a-z0-9\-]+)\]", title.lower())
+        project_slug = slug_match.group(1) if slug_match else "custom-app"
+        project_abs_dir = os.path.join(REPO_DIR, "projects", project_slug)
+
+        sync_monorepo()
+        code_snapshot = read_project_files(project_abs_dir)
+
+        diag_prompt = (
+            f"Analyze blocked Vikunja Ticket #{ticket_id}: {title}\n"
+            f"Original Spec:\n{desc}\n\n"
+            f"Blocker & Test Comments:\n{comments or '(No comments yet)'}\n\n"
+            f"Current files on `main` in `projects/{project_slug}/`:\n{code_snapshot}\n\n"
+            f"Identify the exact root cause of why the previous PR failed `pylint -E` / `pytest` or failed to produce changes, "
+            f"and provide concrete, step-by-step fix instructions for {DEV_BOT}.\n"
+            f"Return ONLY valid JSON in this exact format:\n"
+            f'{{"root_cause": "Clear explanation of the bug", "fix_instructions": ["Step 1...", "Step 2..."]}}'
+        )
+        raw_diag = ask_bot(DEBUGGER_BOT, diag_prompt, use_coder=True)
+        try:
+            parsed = extract_json(raw_diag)
+            rc = parsed.get("root_cause", raw_diag)
+            steps = "\n".join(f"- {s}" for s in parsed.get("fix_instructions", []))
+            root_cause = f"**Root Cause:** {rc}\n\n**Fix Instructions:**\n{steps}" if steps else rc
+        except Exception:
+            root_cause = raw_diag
+
+        # Mirror @chan's root-cause comment onto both the Vikunja ticket and the closed PR (if referenced in comments)
+        pr_ref = re.search(r"PR\s*#(\d+)", comments or "")
+        pr_obj = get_repo().get_pull(int(pr_ref.group(1))) if pr_ref else None
+        post_pr_and_ticket_note(pr_obj, ticket_id, f"### Root-Cause Analysis by @{DEBUGGER_BOT}\n{root_cause}")
+
+        updated_desc = f"{desc}\n\n---\n### Debugger Fix Instructions (@{DEBUGGER_BOT})\n{root_cause}"
+        update_ticket(ticket_id, title, updated_desc, done=False)
+        move_ticket_to_column(ticket_id, ("to-do", "to do", "todo", "backlog"))
+
+        summary = ask_bot(
+            DEBUGGER_BOT,
+            f"Summarize your root-cause diagnosis for Ticket #{ticket_id} in 1-2 short sentences (NO code blocks, do NOT use @ or # symbols) "
+            f"and note that you left fix instructions on the ticket and moved it back to To-Do.",
+        )
+        summary = re.sub(r"[@#]", "", summary).strip()
+        post_chat(DEBUGGER_BOT, channel_id, summary)
 
 
 def handle_admin_mention(channel_id: str, pr_number: int):
