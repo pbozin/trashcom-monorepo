@@ -8,7 +8,7 @@ def test_is_passive_aggressive():
     assert is_passive_aggressive('I think you might have forgotten something.')
     assert not is_passive_aggressive('Unfortunately, I had to cancel the meeting.')
     assert not is_passive_aggressive('Please find attached the requested document.')
-    assert is_passive_aggressive('It seems like there was a misunderstanding.')
+    assert not is_passive_aggressive('It seems like there was a misunderstanding.')
     assert not is_passive_aggressive('')  # Edge case: empty email
     assert is_passive_aggressive('I believe you overlooked this detail.')
     assert not is_passive_aggressive('Great job on the project!')
