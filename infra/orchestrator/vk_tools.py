@@ -43,17 +43,27 @@ def close_tickets_for_project(project_slug: str):
 
 
 def get_board_summary() -> str:
-    """Formats a human-readable summary of open and closed tickets for LLM context."""
+    """Formats a human-readable summary of open, blocked, and closed tickets + latest comments."""
     try:
         tasks = get_project_tasks()
         if not tasks:
             return "Vikunja Board: 0 tickets exist."
+        blocked_ids = {t["id"] for t in get_tickets_by_stage(("blocking", "blocked"))}
         open_tasks = [t for t in tasks if not t.get("done")]
         done_tasks = [t for t in tasks if t.get("done")]
-        lines = [f"Vikunja Board Summary: {len(open_tasks)} OPEN, {len(done_tasks)} DONE."]
+        lines = [f"Vikunja Board Summary: {len(open_tasks)} OPEN ({len(blocked_ids)} BLOCKING), {len(done_tasks)} DONE."]
         for t in tasks[-8:]:
-            status = "DONE (Closed)" if t.get("done") else "OPEN (In Progress)"
+            if t.get("done"):
+                status = "DONE (Closed)"
+            elif t["id"] in blocked_ids:
+                status = "BLOCKING (Needs Debugger)"
+            else:
+                status = "OPEN"
             lines.append(f"- Ticket #{t['id']}: {t['title']} -> STATUS: {status}")
+            if not t.get("done"):
+                comments = get_ticket_comments(t["id"])
+                if comments:
+                    lines.append(f"  Latest comment on Ticket #{t['id']}:\n{comments[-800:]}")
         return "\n".join(lines)
     except httpx.HTTPStatusError as e:
         return f"Vikunja API returned HTTP {e.response.status_code}"
@@ -143,6 +153,16 @@ def update_ticket(task_id: int, title: str, description: str, done: bool = False
         f"{VIKUNJA_URL}/api/v1/tasks/{task_id}",
         headers=vk_headers(),
         json={"title": title, "description": description, "done": done},
+        timeout=15.0,
+    ).raise_for_status()
+
+
+def link_blocking_ticket(blocker_task_id: int, blocked_task_id: int):
+    """Links blocker_task_id as blocking blocked_task_id in Vikunja."""
+    httpx.put(
+        f"{VIKUNJA_URL}/api/v1/tasks/{blocker_task_id}/relations",
+        headers=vk_headers(),
+        json={"other_task_id": blocked_task_id, "relation_kind": "blocking"},
         timeout=15.0,
     ).raise_for_status()
 

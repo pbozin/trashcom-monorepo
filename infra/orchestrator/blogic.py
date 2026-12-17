@@ -31,6 +31,7 @@ from vk_tools import (
     create_ticket,
     update_ticket,
     close_ticket,
+    link_blocking_ticket,
     move_ticket_to_column,
     add_ticket_comment,
     get_ticket_comments,
@@ -143,15 +144,31 @@ def extract_json(raw_text: str) -> dict:
     return merged
 
 
-def ask_bot(bot_name: str, instruction: str, code_only: bool = False, extra_context: str = "", use_coder: bool = False, include_history: bool = True) -> str:
-    transcript = "" if (use_coder or code_only or not include_history) else "\n".join(shared_history[-30:])
+def ask_bot(
+    bot_name: str,
+    instruction: str,
+    code_only: bool = False,
+    extra_context: str = "",
+    use_coder: bool = False,
+    include_history: bool = True,
+    is_dm: bool = False,
+) -> str:
+    transcript = "" if (use_coder or code_only or not include_history or is_dm) else "\n".join(shared_history[-30:])
     context_block = f"\nLive studio state:\n{extra_context}\n" if extra_context else ""
-    chat_guard = "" if (use_coder or code_only) else "\n(Reply in 1-2 short conversational sentences ONLY. Never output code blocks.)"
+    if use_coder or code_only:
+        chat_guard = ""
+    elif is_dm:
+        chat_guard = "\n(Reply naturally as a helpful teammate in a Direct Message. Use as much detail or code examples as helpful.)"
+    else:
+        chat_guard = "\n(Reply in 1-2 short conversational sentences ONLY. Never output code blocks.)"
+
+    history_section = f"Recent #standup chat history:\n{transcript}\n" if transcript else ""
     prompt = (
-        f"Recent #standup chat history:\n{transcript}\n"
+        f"{history_section}"
         f"{context_block}\n"
         f"You are @{bot_name}. Current task/message for you:\n{instruction}{chat_guard}"
     )
+
     target_url = CODER_OLLAMA_URL if use_coder else OLLAMA_URL
     target_model = CODER_MODEL if use_coder else MODEL
     bot_cfg = BOT_CONFIGS.get(bot_name, {})
@@ -252,21 +269,21 @@ def devel_apply_code(project_rel_dir: str, branch_name: str, prompt: str, retry_
 def handle_dm_message(bot_name: str, dm_channel_id: str, user_text: str, bot_map: dict):
     add_dm_history(bot_name, "Founder", user_text)
     live_state = get_live_studio_context()
-    dm_transcript = "\n".join(dm_histories[bot_name][-15:])
+    dm_transcript = "\n".join(dm_histories[bot_name][-20:])
 
     teammates = [f"@{name}" for name in BOT_CONFIGS if name != bot_name]
     names_pattern = "|".join(re.escape(name) for name in BOT_CONFIGS)
     dm_regex = rf"\[DM\s+@?({names_pattern}):\s*(.+?)\]"
 
     instruction = (
-        f"You are replying in a Direct Message to the Founder. DO NOT repeat or echo the Founder's question.\n"
-        f"Use ONLY the 'Live studio state' facts below when talking about tickets or git status.\n"
-        f"If the Founder asks you to message or check in with another teammate ({', '.join(teammates)}), "
-        f"include the exact tag [DM @teammate: short question] at the end of your reply.\n\n"
-        f"Conversation so far:\n{dm_transcript}\n\n"
-        f"Write @{bot_name}'s direct reply now:"
+        f"You are in a Direct Message with the Founder. Have a natural, helpful conversation in character.\n"
+        f"Only reference the 'Live studio state' below if the Founder asks about tickets, PRs, or repo status.\n"
+        f"Only if the Founder explicitly asks you to ping another teammate ({', '.join(teammates)}), "
+        f"append [DM @teammate: message] at the very end.\n\n"
+        f"Direct Message history:\n{dm_transcript}\n\n"
+        f"Reply to the Founder:"
     )
-    reply = ask_bot(bot_name, instruction, extra_context=live_state)
+    reply = ask_bot(bot_name, instruction, extra_context=live_state, is_dm=True)
     reply = re.sub(r"^\[?@?" + re.escape(bot_name) + r"\]?:\s*", "", reply, flags=re.IGNORECASE).strip()
 
     match = re.search(dm_regex, reply, flags=re.IGNORECASE)
@@ -282,16 +299,18 @@ def handle_dm_message(bot_name: str, dm_channel_id: str, user_text: str, bot_map
 
             target_reply = ask_bot(
                 target_bot,
-                f"Your teammate @{bot_name} just sent you a Direct Message: \"{delegated_msg}\". Reply concisely in character.",
+                f"Your teammate @{bot_name} just DMed you: \"{delegated_msg}\". Reply naturally in character.",
                 extra_context=live_state,
+                is_dm=True,
             )
             target_reply = re.sub(r"^\[?@?" + re.escape(target_bot) + r"\]?:\s*", "", target_reply, flags=re.IGNORECASE).strip()
             post_chat(target_bot, b2b_channel, target_reply, is_dm=True)
 
             followup = ask_bot(
                 bot_name,
-                f"You just DMed @{target_bot} (\"{delegated_msg}\") and they replied: \"{target_reply}\". Summarize this briefly for the Founder.",
+                f"You just DMed @{target_bot} (\"{delegated_msg}\") and they replied: \"{target_reply}\". Share what they said with the Founder.",
                 extra_context=live_state,
+                is_dm=True,
             )
             followup = re.sub(r"^\[?@?" + re.escape(bot_name) + r"\]?:\s*", "", followup, flags=re.IGNORECASE).strip()
             post_chat(bot_name, dm_channel_id, followup, is_dm=True)
@@ -660,14 +679,32 @@ def dispatch_mention(room_id: str, sender: str, msg: str):
                 break
 
 
+def _extract_project_slug(title: str) -> str:
+    m = re.search(r"\[([a-z0-9\-]+)\]", (title or "").lower())
+    return m.group(1) if m else ""
+
+
 def claim_next_card(room_id: str):
     if REPO_LOCK.locked():
         return
     if get_tickets_by_stage(("doing", "progress", "review")) or list(get_repo().get_pulls(state="open")):
         return
-    queued = get_tickets_by_stage(("to-do", "to do", "todo", "backlog"))
+
+    blocked_slugs = {
+        _extract_project_slug(t.get("title", ""))
+        for t in get_tickets_by_stage(("blocking", "blocked"))
+    } - {""}
+
+    queued = sorted(
+        [
+            t for t in get_tickets_by_stage(("to-do", "to do", "todo", "backlog"))
+            if _extract_project_slug(t.get("title", "")) not in blocked_slugs
+        ],
+        key=lambda t: t["id"],
+    )
     if not queued:
         return
+
     card = queued[0]
     move_ticket_to_column(card["id"], ("doing", "progress"))
     post_chat(ADMIN_BOT, room_id, f"@{DEV_BOT} Ticket #{card['id']} ({card['title']}) is up next!")
@@ -709,6 +746,9 @@ def run_real_sprint(channel_id: str, project_slug: str, pitch: str):
                     f"Project folder: `{project_rel_dir}/`\nSpec: {item['spec']}",
                 )
                 created_tickets.append((t, item))
+
+            if len(created_tickets) >= 2:
+                link_blocking_ticket(created_tickets[0][0]["id"], created_tickets[1][0]["id"])
 
             ticket_list_str = ", ".join([f"#{t['id']} ({item['title']})" for t, item in created_tickets])
             announcement = ask_bot(

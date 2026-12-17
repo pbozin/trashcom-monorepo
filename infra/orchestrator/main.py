@@ -84,7 +84,7 @@ def main():
                 for dm_ch_id in get_dm_channels_for_bot(bot_name, bot_uid):
                     for dm_post in get_new_posts(dm_ch_id, bot_name, bot_ids, last_ts, allow_bot_mentions=False):
                         last_ts = max(last_ts, dm_post["create_at"])
-                        handle_dm_message(bot_name, dm_ch_id, dm_post["message"].strip(), bot_map)
+                        run_in_bg(handle_dm_message, bot_name, dm_ch_id, dm_post["message"].strip(), bot_map)
 
             # 3. Check Vikunja board every 60 seconds when idle
             if time.time() - last_board_scan >= 60:
