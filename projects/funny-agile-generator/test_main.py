@@ -1,6 +1,7 @@
 # projects/funny-agile-generator/test_main.py
 import pytest
 from main import generate_agile_buzzword, sip
+from datetime import timedelta
 
 def test_generate_agile_buzzword():
     buzzword = generate_agile_buzzword()
