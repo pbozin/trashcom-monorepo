@@ -47,7 +47,7 @@ def run_pytest(project_rel_dir: str) -> tuple[bool, str]:
     try:
         res = subprocess.run(
             ["pytest", "-v"],
-            cwd=work_dir,
+            cwd=abs_dir,
             capture_output=True,
             text=True,
             timeout=60,
