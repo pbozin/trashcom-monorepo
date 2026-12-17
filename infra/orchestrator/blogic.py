@@ -193,7 +193,7 @@ def ask_bot(
     if use_coder:
         payload["format"] = "json"
 
-    r = httpx.post(f"{target_url}/api/generate", json=payload, timeout=3600.0)
+    r = httpx.post(f"{target_url}/api/generate", json=payload, timeout=900.0)
     r.raise_for_status()
     reply = r.json()["response"].strip()
     if code_only:

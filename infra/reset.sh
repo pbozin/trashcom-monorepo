@@ -1,2 +1,2 @@
 docker compose down -v
-rm .bootstrapped
+rm -f .bootstrapped
