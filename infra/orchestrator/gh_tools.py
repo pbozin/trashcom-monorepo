@@ -44,15 +44,18 @@ def run_pytest(project_rel_dir: str) -> tuple[bool, str]:
         lint_out = (lint.stdout + "\n" + lint.stderr).strip()
         return False, f"pylint -E failed:\n{lint_out[-1200:]}"
 
-    res = subprocess.run(
-        ["pytest", "-v"],
-        cwd=abs_dir,
-        capture_output=True,
-        text=True,
-        timeout=60,
-    )
-    output = (res.stdout + "\n" + res.stderr).strip()
-    return (res.returncode == 0), output[-1200:]
+    try:
+        res = subprocess.run(
+            ["pytest", "-v"],
+            cwd=work_dir,
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        return res.returncode == 0, res.stdout + res.stderr
+    except subprocess.TimeoutExpired as e:
+        partial = (e.stdout or b"").decode(errors="replace") if isinstance(e.stdout, bytes) else (e.stdout or "")
+        return False, f"pytest timed out after 60s (do NOT use real time.sleep() in unit tests; mock time or use monkeypatch instead).\n{partial}"
 
 
 def merge_pr_and_sync_main(pr):
