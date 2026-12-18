@@ -58,7 +58,20 @@ def parse_args():
     parser.add_argument('--action', type=str, help='Specify a custom action item (default: random).')
     parser.add_argument('--followup', type=str, help='Specify a custom passive-aggressive followup (default: random).')
     parser.add_argument('--dry-run', action='store_true', help='Output a dry run without actual generation.')
-    return parser.parse_args()
+    try:
+        args = parser.parse_args()
+        # Validate inputs
+        if args.buzzword is not None and not isinstance(args.buzzword, str):
+            raise argparse.ArgumentTypeError('buzzword must be a string')
+        if args.action is not None and not isinstance(args.action, str):
+            raise argparse.ArgumentTypeError('action must be a string')
+        if args.followup is not None and not isinstance(args.followup, str):
+            raise argparse.ArgumentTypeError('followup must be a string')
+        return args
+    except SystemExit:
+        # If parse_args raises SystemExit due to invalid args, we don't want to propagate it
+        # Instead, we return a safe default
+        return parser.parse_args([])
 
 if __name__ == '__main__':
     args = parse_args()
