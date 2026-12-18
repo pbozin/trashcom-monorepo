@@ -2,10 +2,6 @@ import time
 from typing import List, Dict, Any
 
 
-# Coffee Cup Cooldown System
-# A witty, caffeinated engine that ensures no one gets too excited too fast
-# (because over-excitement leads to spilled coffee and existential dread)
-
 class CoffeeCupCooldown:
     """
     A class that manages cooldowns for coffee cup actions.
@@ -18,7 +14,7 @@ class CoffeeCupCooldown:
         self.last_action_time: float = 0
         self.action_log: List[str] = []
         self.cooldowns: Dict[str, float] = {}
-        
+    
     def _get_witty_message(self, action: str) -> str:
         """
         Returns a witty, playful message based on the action.
@@ -40,7 +36,6 @@ class CoffeeCupCooldown:
             'chill': 'Chilling? The coffee is now a chilled memory — sweet, but distant.',
             'boil': 'Boiling? The coffee is now a storm — it’s not safe to touch.',
             'steep': 'Steeping? That’s when coffee learns to listen to its own soul.',
-            """
         }
         return messages.get(action, f'You did {action} — a bold move, but the coffee might not agree.')
     
