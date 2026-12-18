@@ -39,6 +39,7 @@ PASSIVE_AGGRESSIVE_FOLLOWUPS = [
     '…or maybe the issue is that we’re not measuring the right things'
 ]
 
+
 def generate_standup_output():
     buzzword = random.choice(BUZZWORDS)
     action_item = random.choice(ACTION_ITEMS)
@@ -52,6 +53,7 @@ def generate_standup_output():
         'followup': followup
     }
 
+
 def parse_args():
     parser = argparse.ArgumentParser(description='Generate a standup report with corporate jargon and emojis.')
     parser.add_argument('--buzzword', type=str, help='Custom buzzword to use (overrides random selection).')
@@ -59,6 +61,7 @@ def parse_args():
     parser.add_argument('--followup', type=str, help='Custom passive-aggressive followup to use (overrides random selection).')
     parser.add_argument('--dry-run', action='store_true', help='Show report structure without outputting.')
     return parser.parse_args()
+
 
 def main():
     args = parse_args()
