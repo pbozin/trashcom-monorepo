@@ -1,7 +1,6 @@
 import time
 from typing import List, Dict, Any
 
-
 class CoffeeCupCooldown:
     """
     A class that manages cooldowns for coffee cup actions.

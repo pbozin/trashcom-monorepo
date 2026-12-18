@@ -3,7 +3,6 @@ import time
 from datetime import datetime
 from projects.coffee_cup.main import CoffeeCupCooldown
 
-
 class TestCoffeeCup:
     """
     A collection of witty, detailed, and varied test cases
@@ -182,27 +181,6 @@ class TestCoffeeCup:
         result = coffee_cup.perform_action('sip')
         assert result['success'] is False
         assert 'on cooldown' in result['message'].lower()
-    
-    def test_action_after_max_with_delay(self, coffee_cup):
-        coffee_cup.perform_action('pour')
-        time.sleep(11.0)
-        result = coffee_cup.perform_action('sip')
-        assert result['success'] is True
-        assert 'Sipping?' in result['message']
-    
-    def test_action_after_max_with_delay(self, coffee_cup):
-        coffee_cup.perform_action('pour')
-        time.sleep(11.0)
-        result = coffee_cup.perform_action('sip')
-        assert result['success'] is True
-        assert 'Sipping?' in result['message']
-    
-    def test_action_after_max_with_delay(self, coffee_cup):
-        coffee_cup.perform_action('pour')
-        time.sleep(11.0)
-        result = coffee_cup.perform_action('sip')
-        assert result['success'] is True
-        assert 'Sipping?' in result['message']
     
     def test_action_after_max_with_delay(self, coffee_cup):
         coffee_cup.perform_action('pour')
