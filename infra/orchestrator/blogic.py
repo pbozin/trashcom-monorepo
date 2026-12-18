@@ -98,7 +98,7 @@ def watercooler_banter(channel_id: str):
         f"You are {b1}. Say something brief to {b2} in #standup (do NOT address yourself). "
         f"Topic: {topic} (1 short and witty, sentence, NO code blocks, do NOT use @ or # symbols).",
         extra_context=get_live_studio_context(),
-        include_history=False
+        include_history=False,
     )
 
     msg1 = re.sub(r"[@#]", "", msg1).strip()
@@ -155,7 +155,7 @@ def ask_bot(
     include_history: bool = True,
     is_dm: bool = False,
 ) -> str:
-    transcript = "" if (use_coder or code_only or not include_history or is_dm) else "\n".join(shared_history[-30:])
+    transcript = "" if (use_coder or code_only or not include_history or is_dm) else "\n".join(shared_history[-10:])
     context_block = f"\nLive studio state:\n{extra_context}\n" if extra_context else ""
     if use_coder or code_only:
         chat_guard = ""
@@ -199,7 +199,7 @@ def ask_bot(
         #    "num_thread": 5,
         #})
 
-    r = httpx.post(f"{target_url}/api/generate", json=payload, timeout=1800.0)
+    r = httpx.post(f"{target_url}/api/generate", json=payload, timeout=3600.0)
     r.raise_for_status()
     reply = r.json()["response"].strip()
     if code_only:
@@ -236,7 +236,7 @@ def brainstorm_sprint(channel_id: str):
         f"Return ONLY valid JSON in this exact format:\n"
         f'{{"slug": "kebab-case-name", "pitch": "A few clear sentences describing what main.py should do"}}'
     )
-    raw = ask_bot(ADMIN_BOT, idea_prompt, use_coder=True)
+    raw = ask_bot(ADMIN_BOT, idea_prompt, use_coder=True, include_history=False)
     try:
         data = extract_json(raw)
         slug = re.sub(r"[^a-z0-9\-]", "", data.get("slug", "").lower().strip())
@@ -250,6 +250,7 @@ def brainstorm_sprint(channel_id: str):
     idea_note = ask_bot(
         ADMIN_BOT,
         f"Announce in 1-2 short sentences (NO code blocks, do NOT use @ or # symbols) that you just brainstormed a new product `{slug}`: {pitch}, and you're spinning up the sprint tickets now!",
+        include_history=False,
     )
     idea_note = re.sub(r"[@#]", "", idea_note).strip()
     post_chat(ADMIN_BOT, channel_id, idea_note)
@@ -346,6 +347,7 @@ def resolve_pr_from_review(channel_id: str, pr_number: int):
                 ADMIN_BOT,
                 f"You read the Founder's review on PR #{pr_number}:\n{feedback}\n\n"
                 f"Summarize in 1-2 short sentences (NO code blocks, do NOT @mention anyone) that {DEV_BOT} is pushing the fix now.",
+                include_history=False,
             )
             summary = re.sub(r"@(\w+)", r"\1", summary)
             post_chat(ADMIN_BOT, channel_id, summary)
@@ -371,6 +373,7 @@ def resolve_pr_from_review(channel_id: str, pr_number: int):
                 DEV_BOT,
                 f"Tell @{TESTER_BOT} you pushed the review fix on PR #{pr_number}. "
                 f"Reply in 1-2 short sentences (NO code blocks) asking to run pytest.",
+                include_history=False,
             )
             if f"@{TESTER_BOT}" not in handoff.lower():
                 handoff = f"@{TESTER_BOT} {handoff}"
@@ -429,6 +432,7 @@ def handle_tester_mention(channel_id: str, pr_number: int):
                 TESTER_BOT,
                 f"All pytest tests PASSED on attempt {attempt}/3 for PR #{pr_number}! "
                 f"Write 1 short sentence addressed directly to @{ADMIN_BOT} (do NOT mention @{DEV_BOT} or @{TESTER_BOT}) to merge PR #{pr_number}.",
+                include_history=False,
             )
             signoff = re.sub(rf"@({re.escape(DEV_BOT)}|{re.escape(TESTER_BOT)})\b", r"\1", signoff, flags=re.IGNORECASE)
             if f"@{ADMIN_BOT}" not in signoff.lower():
@@ -446,6 +450,7 @@ def handle_tester_mention(channel_id: str, pr_number: int):
                 TESTER_BOT,
                 f"Pytest FAILED (attempt {attempt}/3) on PR #{pr_number}:\n{test_output}\n"
                 f"Summarize the exact failure in 1-2 sentences (NO code blocks) and tag @{DEV_BOT} to fix PR #{pr_number}.",
+                include_history=False,
             )
             if f"@{DEV_BOT}" not in summary.lower():
                 summary = f"@{DEV_BOT} {summary}"
@@ -503,7 +508,7 @@ def handle_developer_mention(channel_id: str, pr_number: int, trigger_text: str)
                 tid = _extract_ticket_id(pr)
                 if tid:
                     move_ticket_to_column(tid, ("review", "qa", "testing"))
-                reply = ask_bot(DEV_BOT, f"Tell @{TESTER_BOT} you pushed fixes to PR #{pr_number}. Reply in 1-2 short sentences (NO code blocks).")
+                reply = ask_bot(DEV_BOT, f"Tell @{TESTER_BOT} you pushed fixes to PR #{pr_number}. Reply in 1-2 short sentences (NO code blocks).", include_history=False)
                 if f"@{TESTER_BOT}" not in reply.lower():
                     reply = f"@{TESTER_BOT} {reply}"
                 if f"#{pr_number}" not in reply:
@@ -569,7 +574,7 @@ def debug_blocking_ticket(channel_id: str, ticket_id: int):
             f"Return ONLY valid JSON in this exact format:\n"
             f'{{"root_cause": "Clear explanation of the bug", "fix_instructions": ["Step 1...", "Step 2..."]}}'
         )
-        raw_diag = ask_bot(DEBUGGER_BOT, diag_prompt, use_coder=True)
+        raw_diag = ask_bot(DEBUGGER_BOT, diag_prompt, use_coder=True, include_history=False)
         try:
             parsed = extract_json(raw_diag)
             rc = parsed.get("root_cause", raw_diag)
@@ -591,6 +596,7 @@ def debug_blocking_ticket(channel_id: str, ticket_id: int):
             DEBUGGER_BOT,
             f"Summarize your root-cause diagnosis for Ticket #{ticket_id} in 1-2 short sentences (NO code blocks, do NOT use @ or # symbols) "
             f"and note that you left fix instructions on the ticket and moved it back to To-Do.",
+            include_history=False,
         )
         summary = re.sub(r"[@#]", "", summary).strip()
         post_chat(DEBUGGER_BOT, channel_id, summary)
@@ -620,6 +626,7 @@ def handle_admin_mention(channel_id: str, pr_number: int):
             ADMIN_BOT,
             f"Announce in 1-2 short sentences (NO code blocks, do NOT @mention anyone) that PR #{pr_number} for `{project_slug}` "
             f"is squashed & merged to `main`, Ticket #{ticket_id or '?'} is Done, and {next_note}",
+            include_history=False,
         )
         announcement = re.sub(r"@(\w+)", r"\1", announcement)
         post_chat(ADMIN_BOT, channel_id, announcement)
@@ -682,6 +689,7 @@ def start_ticket_work(channel_id: str, ticket_id: int):
             handoff = ask_bot(
                 DEV_BOT,
                 f"Tell @{TESTER_BOT} in 1-2 short sentences (NO code blocks) that Ticket #{ticket_id} is in Review and PR #{pr.number} is open. Ask to run pytest.",
+                include_history=False,
             )
             if f"@{TESTER_BOT}" not in handoff.lower():
                 handoff = f"@{TESTER_BOT} {handoff}"
@@ -797,6 +805,7 @@ def run_real_sprint(channel_id: str, project_slug: str, pitch: str):
                 ADMIN_BOT,
                 f"Announce in 1-2 short sentences (NO code blocks, do NOT @mention anyone) that sprint `{project_slug}` started in `{project_rel_dir}/`! "
                 f"You created Vikunja tickets: {ticket_list_str}, and {DEV_BOT} is starting the first ticket now.",
+                include_history=False,
             )
             announcement = re.sub(r"@(\w+)", r"\1", announcement)
             post_chat(ADMIN_BOT, channel_id, announcement)
