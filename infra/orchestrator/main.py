@@ -2,7 +2,7 @@ import re
 import time
 import traceback
 import random
-from config import ADMIN_BOT, DEV_BOT, TESTER_BOT, add_history
+from config import ADMIN_BOT, DEV_BOT, DEBUGGER_BOT, TESTER_BOT, add_history
 from mm_tools import (
     wait_for_services,
     get_channel_id,
@@ -27,7 +27,7 @@ from blogic import (
 
 
 def main():
-    print("Starting Trashcom Monorepo + DM Orchestrator...")
+    print("Starting Monorepo + DM Orchestrator...")
     wait_for_services()
     channel_id = get_channel_id()
     bot_map = get_bot_user_map()
@@ -42,7 +42,7 @@ def main():
     post_chat(
         ADMIN_BOT,
         channel_id,
-        f"Morning team! Trashcom monorepo + DMs are live. Founder: reply **`start sprint`** here or DM `@{ADMIN_BOT}`, `@{DEV_BOT}`, or `@{TESTER_BOT}` anytime!",
+        f"Morning team! DMs are live.\n@founder: reply **`start sprint`** or **`brainstorm`** here\nor DM `@{ADMIN_BOT}`, `@{DEV_BOT}`, `@{DEBUGGER_BOT}` or `@{TESTER_BOT}` anytime!",
     )
 
     while True:

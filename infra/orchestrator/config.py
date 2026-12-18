@@ -8,11 +8,11 @@ HISTORY_LOCK = threading.Lock()
 
 load_dotenv()
 
-OLLAMA_URL = os.getenv("OLLAMA_BASE_URL")
-MODEL = os.getenv("VRAM_MODEL", "qwen2.5-coder-24k:3b")
+OLLAMA_URL = os.getenv("CHAT_OLLAMA_URL")
+MODEL = os.getenv("CHAT_MODEL", "qwen2.5:3b")
 
-CODER_OLLAMA_URL = os.getenv("CODER_OLLAMA_URL", OLLAMA_URL)
-CODER_MODEL = os.getenv("CODER_MODEL", MODEL)
+CODER_OLLAMA_URL = os.getenv("CODER_OLLAMA_URL")
+CODER_MODEL = os.getenv("CODER_MODEL", "qwen3-instruct-16k:4b" )
 
 MM_URL = os.getenv("MATTERMOST_URL")
 
