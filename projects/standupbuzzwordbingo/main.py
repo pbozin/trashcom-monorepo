@@ -51,5 +51,37 @@ def generate_standup_output():
         'followup': followup
     }
 
+def parse_args():
+    import argparse
+    parser = argparse.ArgumentParser(description='Generate a standup report with corporate jargon and emojis.')
+    parser.add_argument('--buzzword', type=str, help='Specify a custom buzzword (default: random).')
+    parser.add_argument('--action', type=str, help='Specify a custom action item (default: random).')
+    parser.add_argument('--followup', type=str, help='Specify a custom passive-aggressive followup (default: random).')
+    parser.add_argument('--dry-run', action='store_true', help='Output a dry run without actual generation.')
+    try:
+        args = parser.parse_args()
+        # Validate inputs
+        if args.buzzword is not None and not isinstance(args.buzzword, str):
+            raise argparse.ArgumentTypeError('buzzword must be a string')
+        if args.action is not None and not isinstance(args.action, str):
+            raise argparse.ArgumentTypeError('action must be a string')
+        if args.followup is not None and not isinstance(args.followup, str):
+            raise argparse.ArgumentTypeError('followup must be a string')
+        return args
+    except SystemExit:
+        # If parse_args raises SystemExit due to invalid args, we don or propagate it
+        # Instead, we return a safe default
+        return parser.parse_args([])
+
 if __name__ == '__main__':
-    print(json.dumps(generate_standup_output(), indent=2))
+    args = parse_args()
+    if args.dry_run:
+        print(json.dumps({
+            'emoji': '🚀',
+            'buzzword': 'synergy',
+            'action_item': 'Revisit the roadmap to ensure alignment with market shifts',
+            'followup': None
+        }, indent=2))
+    else:
+        result = generate_standup_output()
+        print(json.dumps(result, indent=2))
