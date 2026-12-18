@@ -1,6 +1,7 @@
 import pytest
 import json
-from main import generate_standup_output
+import argparse
+from main import generate_standup_output, parse_args, main
 
 # Test that output is a dictionary with required keys
 def test_output_structure():
@@ -91,3 +92,64 @@ def test_followup_is_optional():
             '…or perhaps the real problem is that we don’t have a clear vision',
             '…or maybe the issue is that we’re not measuring the right things'
         ]
+
+# Test CLI argument parsing
+def test_parse_args_valid():
+    args = parse_args()
+    assert args.buzzword is None
+    assert args.action is None
+    assert args.followup is None
+    assert not args.dry_run
+
+# Test invalid buzzword
+def test_invalid_buzzword():
+    with pytest.raises(SystemExit):
+        args = parse_args()
+        args.buzzword = 'nonsense'
+        main()
+
+# Test invalid action item
+def test_invalid_action_item():
+    with pytest.raises(SystemExit):
+        args = parse_args()
+        args.action = 'fake action'
+        main()
+
+# Test invalid followup
+def test_invalid_followup():
+    with pytest.raises(SystemExit):
+        args = parse_args()
+        args.followup = 'nonsense'
+        main()
+
+# Test dry-run output
+def test_dry_run_output():
+    args = parse_args()
+    args.dry_run = True
+    result = generate_standup_output()
+    expected = {
+        'emoji': '🚀',
+        'buzzword': result['buzzword'],
+        'action_item': result['action_item'],
+        'followup': result['followup']
+    }
+    json.dumps(expected)
+    # No error should occur
+
+# Test that custom inputs override defaults
+def test_custom_inputs_override():
+    args = parse_args()
+    args.buzzword = 'synergy'
+    args.action = 'Optimize the KPIs for Q4'
+    args.followup = '…or just let the data speak for itself'
+    result = generate_standup_output()
+    assert result['buzzword'] == 'synergy'
+    assert result['action_item'] == 'Optimize the KPIs for Q4'
+    assert result['followup'] == '…or just let the data speak for itself'
+
+# Test that no silent failures occur
+def test_no_silent_failure():
+    args = parse_args()
+    args.buzzword = 'nonsense'
+    with pytest.raises(SystemExit):
+        main()

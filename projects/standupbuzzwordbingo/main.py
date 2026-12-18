@@ -1,5 +1,6 @@
 import random
 import json
+import argparse
 
 BUZZWORDS = [
     'synergy', 'velocity', 'agility', 'innovation', 'disruption',
@@ -51,5 +52,53 @@ def generate_standup_output():
         'followup': followup
     }
 
+def parse_args():
+    parser = argparse.ArgumentParser(description='Generate a standup report with corporate jargon and emojis.')
+    parser.add_argument('--buzzword', type=str, help='Custom buzzword to use (overrides random selection).')
+    parser.add_argument('--action', type=str, help='Custom action item to use (overrides random selection).')
+    parser.add_argument('--followup', type=str, help='Custom passive-aggressive followup to use (overrides random selection).')
+    parser.add_argument('--dry-run', action='store_true', help='Show report structure without outputting.')
+    return parser.parse_args()
+
+def main():
+    args = parse_args()
+    
+    # Validate inputs
+    if args.buzzword and args.buzzword.lower() not in [bw.lower() for bw in BUZZWORDS]:
+        print('❌ Invalid buzzword: must be one of the approved corporate terms.')
+        return 1
+    
+    if args.action and args.action not in ACTION_ITEMS:
+        print('❌ Invalid action item: must be one of the approved action items.')
+        return 1
+    
+    if args.followup and args.followup not in PASSIVE_AGGRESSIVE_FOLLOWUPS:
+        print('❌ Invalid followup: must be one of the approved passive-aggressive phrases.')
+        return 1
+    
+    # If dry-run, just show structure
+    if args.dry_run:
+        print(json.dumps({
+            'emoji': '🚀',
+            'buzzword': args.buzzword or random.choice(BUZZWORDS),
+            'action_item': args.action or random.choice(ACTION_ITEMS),
+            'followup': args.followup or None
+        }, indent=2))
+        return 0
+    
+    # Generate report
+    result = generate_standup_output()
+    
+    # Override if custom inputs provided
+    if args.buzzword:
+        result['buzzword'] = args.buzzword
+    if args.action:
+        result['action_item'] = args.action
+    if args.followup:
+        result['followup'] = args.followup
+    
+    print(json.dumps(result, indent=2))
+    return 0
+
 if __name__ == '__main__':
-    print(json.dumps(generate_standup_output(), indent=2))
+    exit(main())
