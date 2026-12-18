@@ -1,5 +1,6 @@
 import datetime
 
+
 def is_cooldown_elapsed(last_sip_timestamp: float) -> bool:
     """
     Returns True if 5 minutes have elapsed since last sip.
