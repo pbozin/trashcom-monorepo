@@ -1,5 +1,4 @@
 import random
-import markdown
 
 EXCUSES = [
     'in a meeting with the void',
@@ -22,12 +21,13 @@ EXCUSES = [
 def select_ghost_and_excuse(team):
     if not team or len(team) < 1:
         raise ValueError('Team must have at least one member')
-    
+
     ghost = random.choice(team)
     excuse = random.choice(EXCUSES)
-    
-    markdown_block = f'🚫 **ghost**: {ghost} - {excuse}'
-    
+
+    markdown_block = f'🚫 **ghost**: {ghost} - {excuse}
+'
+
     return markdown_block
 
 if __name__ == '__main__':
