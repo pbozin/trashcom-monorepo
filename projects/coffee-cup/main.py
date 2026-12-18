@@ -7,9 +7,6 @@ def is_cooldown_elapsed(last_sip_timestamp: float) -> bool:
     """
     five_minutes_in_seconds = 5 * 60
     current_time = datetime.datetime.now().timestamp()
+    if last_sip_timestamp is None:
+        return False
     return current_time - last_sip_timestamp >= five_minutes_in_seconds
-
-# Example usage:
-# is_cooldown_elapsed(1700000000.0)  # Should return True after 5 minutes
-# is_cooldown_elapsed(1700000000.0 + 299)  # Should return False (under 5 min)
-# is_cooldown_elapsed(1700000000.0 + 300)  # Should return True (exactly 5 min)
