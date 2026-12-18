@@ -195,14 +195,14 @@ def ask_bot(
     if use_coder:
         payload["format"] = "json"
         payload["options"].update({
-            "num_thread": 6,
-            "top_p": 0.8,
-            "top_k": 20,
-            "num_predict": 2048,
-            "repeat_penalty": 1.05,
+            "num_thread": 5,
+            #"top_p": 0.8,
+            #"top_k": 20,
+            "num_predict": 4096,
+            #"repeat_penalty": 1.05,
         })
 
-    r = httpx.post(f"{target_url}/api/generate", json=payload, timeout=3600.0)
+    r = httpx.post(f"{target_url}/api/generate", json=payload, timeout=1800.0)
     r.raise_for_status()
     reply = r.json()["response"].strip()
     if code_only:
