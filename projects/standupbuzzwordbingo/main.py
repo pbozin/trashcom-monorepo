@@ -30,7 +30,7 @@ PASSIVE_AGGRESSIVE_FOLLOWUPS = [
     '…or maybe we should just wait for the market to catch up',
     '…or perhaps the problem is not in the process, but in the people',
     '…or maybe we’re all just overcomplicating things',
-    '…or perhaps the real issue is that no one’s listening',",
+    '…or perhaps the real issue is that no one’s listening',
     '…or maybe the solution is already in the backlog',
     '…or just let the numbers do the talking',
     '…or maybe we’re all just chasing shadows',
