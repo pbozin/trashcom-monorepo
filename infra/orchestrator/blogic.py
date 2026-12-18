@@ -189,18 +189,15 @@ def ask_bot(
         "keep_alive": -1,
         "options": {
             "temperature": float(temp),
+            "num_thread": 5,
         },
     }
 
     if use_coder:
         payload["format"] = "json"
-        payload["options"].update({
-            "num_thread": 5,
-            #"top_p": 0.8,
-            #"top_k": 20,
-            "num_predict": 4096,
-            #"repeat_penalty": 1.05,
-        })
+        #payload["options"].update({
+        #    "num_thread": 5,
+        #})
 
     r = httpx.post(f"{target_url}/api/generate", json=payload, timeout=1800.0)
     r.raise_for_status()
@@ -239,7 +236,7 @@ def brainstorm_sprint(channel_id: str):
         f"Return ONLY valid JSON in this exact format:\n"
         f'{{"slug": "kebab-case-name", "pitch": "A few clear sentences describing what main.py should do"}}'
     )
-    raw = ask_bot(ADMIN_BOT, idea_prompt, use_coder=False)
+    raw = ask_bot(ADMIN_BOT, idea_prompt, use_coder=True)
     try:
         data = extract_json(raw)
         slug = re.sub(r"[^a-z0-9\-]", "", data.get("slug", "").lower().strip())
@@ -572,7 +569,7 @@ def debug_blocking_ticket(channel_id: str, ticket_id: int):
             f"Return ONLY valid JSON in this exact format:\n"
             f'{{"root_cause": "Clear explanation of the bug", "fix_instructions": ["Step 1...", "Step 2..."]}}'
         )
-        raw_diag = ask_bot(DEBUGGER_BOT, diag_prompt, use_coder=False)
+        raw_diag = ask_bot(DEBUGGER_BOT, diag_prompt, use_coder=True)
         try:
             parsed = extract_json(raw_diag)
             rc = parsed.get("root_cause", raw_diag)
@@ -774,7 +771,7 @@ def run_real_sprint(channel_id: str, project_slug: str, pitch: str):
                 f"Return ONLY valid JSON in this exact format:\n"
                 f'{{"tickets": [{{"title": "Short title", "spec": "Clear acceptance criteria"}}]}}'
             )
-            raw_plan = ask_bot(ADMIN_BOT, plan_prompt, use_coder=False)
+            raw_plan = ask_bot(ADMIN_BOT, plan_prompt, use_coder=True)
             try:
                 tickets_plan = extract_json(raw_plan).get("tickets", [])[:2]
                 if not tickets_plan:
