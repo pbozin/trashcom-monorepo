@@ -16,7 +16,14 @@ def generate_excuse(reason: str) -> str:
         'A gap in interdepartmental visibility has been flagged in the operational matrix.',
         'The current workflow does not satisfy the minimum threshold for audit readiness.',
         'A formal request for variance has been submitted to the Governance Board.',
-        'The system is currently undergoing a non-routine calibration procedure.'
+        'The system is currently undergoing a non-routine calibration procedure.',
+        'Governance oversight has been initiated to evaluate the impact of the current operational deviation.',
+        'An oversight review has been triggered to ensure compliance with interdepartmental protocols.',
+        'Validation of the workflow alignment is pending final approval from the Compliance Office.',
+        'A formal request for approval has been escalated to the Senior Governance Committee.',
+        'Ongoing oversight procedures have identified a gap in interdepartmental coordination.',
+        'The process for handling cross-functional dependencies requires immediate validation.',
+        'A governance-level assessment has been initiated to address the current operational anomaly.'
     ]
     return random.choice(bureaucratic_phrases)
 

@@ -10,7 +10,7 @@ def test_output_is_string():
 @pytest.mark.parametrize('reason', ['meeting', 'delivery', 'travel', 'health', 'emergency'])
 def test_distinct_inputs(reason):
     result = generate_excuse(reason)
-    assert result in [
+    expected_phrases = [
         'The interdepartmental alignment process requires a 37% variance in stakeholder priorities.',
         'Pending final sign-off from the Office of Unexplained Absences.',
         'A formal review of cross-functional dependencies is currently underway.',
@@ -25,8 +25,16 @@ def test_distinct_inputs(reason):
         'A gap in interdepartmental visibility has been flagged in the operational matrix.',
         'The current workflow does not satisfy the minimum threshold for audit readiness.',
         'A formal request for variance has been submitted to the Governance Board.',
-        'The system is currently undergoing a non-routine calibration procedure.'
-    ], f'Output {result} is not in expected list for reason {reason}'
+        'The system is currently undergoing a non-routine calibration procedure.',
+        'Governance oversight has been initiated to evaluate the impact of the current operational deviation.',
+        'An oversight review has been triggered to ensure compliance with interdepartmental protocols.',
+        'Validation of the workflow alignment is pending final approval from the Compliance Office.',
+        'A formal request for approval has been escalated to the Senior Governance Committee.',
+        'Ongoing oversight procedures have identified a gap in interdepartmental coordination.',
+        'The process for handling cross-functional dependencies requires immediate validation.',
+        'A governance-level assessment has been initiated to address the current operational anomaly.'
+    ]
+    assert result in expected_phrases, f'Output {result} is not in expected list for reason {reason}'
 
 # Test that no empty or malformed sentences are generated
 def test_no_empty_or_invalid():
@@ -74,7 +82,14 @@ def test_unique_phrases():
         'A gap in interdepartmental visibility has been flagged in the operational matrix.',
         'The current workflow does not satisfy the minimum threshold for audit readiness.',
         'A formal request for variance has been submitted to the Governance Board.',
-        'The system is currently undergoing a non-routine calibration procedure.'
+        'The system is currently undergoing a non-routine calibration procedure.',
+        'Governance oversight has been initiated to evaluate the impact of the current operational deviation.',
+        'An oversight review has been triggered to ensure compliance with interdepartmental protocols.',
+        'Validation of the workflow alignment is pending final approval from the Compliance Office.',
+        'A formal request for approval has been escalated to the Senior Governance Committee.',
+        'Ongoing oversight procedures have identified a gap in interdepartmental coordination.',
+        'The process for handling cross-functional dependencies requires immediate validation.',
+        'A governance-level assessment has been initiated to address the current operational anomaly.'
     ]
     assert len(phrases) >= 15, 'Must have at least 15 distinct phrases'
     assert len(set(phrases)) == len(phrases), 'No duplicate phrases in list'
@@ -107,7 +122,7 @@ def test_not_placeholder():
 def test_full_sentence_structure(reason):
     result = generate_excuse(reason)
     assert result[0].isupper(), 'First letter must be uppercase'
-    assert result[-1] == '.', 'Must end with a period'
+    assert result[-1] == '.', 'Must end with period'
     assert result.count(' ') > 2, 'Must have sufficient spacing for natural language'
     assert len(result) > 15, 'Must be longer than 15 characters'
     assert result.strip(), 'Must not be empty'
@@ -138,7 +153,14 @@ def test_no_repetition():
         'A gap in interdepartmental visibility has been flagged in the operational matrix.',
         'The current workflow does not satisfy the minimum threshold for audit readiness.',
         'A formal request for variance has been submitted to the Governance Board.',
-        'The system is currently undergoing a non-routine calibration procedure.'
+        'The system is currently undergoing a non-routine calibration procedure.',
+        'Governance oversight has been initiated to evaluate the impact of the current operational deviation.',
+        'An oversight review has been triggered to ensure compliance with interdepartmental protocols.',
+        'Validation of the workflow alignment is pending final approval from the Compliance Office.',
+        'A formal request for approval has been escalated to the Senior Governance Committee.',
+        'Ongoing oversight procedures have identified a gap in interdepartmental coordination.',
+        'The process for handling cross-functional dependencies requires immediate validation.',
+        'A governance-level assessment has been initiated to address the current operational anomaly.'
     ]
     assert len(set(phrases)) == len(phrases), 'All phrases must be unique'
 
@@ -209,7 +231,14 @@ def test_unique_phrases_count():
         'A gap in interdepartmental visibility has been flagged in the operational matrix.',
         'The current workflow does not satisfy the minimum threshold for audit readiness.',
         'A formal request for variance has been submitted to the Governance Board.',
-        'The system is currently undergoing a non-routine calibration procedure.'
+        'The system is currently undergoing a non-routine calibration procedure.',
+        'Governance oversight has been initiated to evaluate the impact of the current operational deviation.',
+        'An oversight review has been triggered to ensure compliance with interdepartmental protocols.',
+        'Validation of the workflow alignment is pending final approval from the Compliance Office.',
+        'A formal request for approval has been escalated to the Senior Governance Committee.',
+        'Ongoing oversight procedures have identified a gap in interdepartmental coordination.',
+        'The process for handling cross-functional dependencies requires immediate validation.',
+        'A governance-level assessment has been initiated to address the current operational anomaly.'
     ]
     assert len(phrases) >= 15, 'Must have at least 15 distinct phrases'
     assert len(set(phrases)) == len(phrases), 'All phrases must be unique'
