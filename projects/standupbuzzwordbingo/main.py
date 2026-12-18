@@ -51,5 +51,24 @@ def generate_standup_output():
         'followup': followup
     }
 
+def parse_args():
+    import argparse
+    parser = argparse.ArgumentParser(description='Generate a standup report with corporate jargon and emojis.')
+    parser.add_argument('--buzzword', type=str, help='Specify a custom buzzword (default: random).')
+    parser.add_argument('--action', type=str, help='Specify a custom action item (default: random).')
+    parser.add_argument('--followup', type=str, help='Specify a custom passive-aggressive followup (default: random).')
+    parser.add_argument('--dry-run', action='store_true', help='Output a dry run without actual generation.')
+    return parser.parse_args()
+
 if __name__ == '__main__':
-    print(json.dumps(generate_standup_output(), indent=2))
+    args = parse_args()
+    if args.dry_run:
+        print(json.dumps({
+            'emoji': '🚀',
+            'buzzword': 'synergy',
+            'action_item': 'Revisit the roadmap to ensure alignment with market shifts',
+            'followup': None
+        }, indent=2))
+    else:
+        result = generate_standup_output()
+        print(json.dumps(result, indent=2))
