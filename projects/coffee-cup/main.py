@@ -26,6 +26,7 @@ def is_cooldown_elapsed(last_sip_timestamp: float) -> bool:
     # Normal case: check if 5 minutes have passed
     return current_time - last_sip_timestamp >= five_minutes_in_seconds
 
+
 def generate_threat_message(impatient: bool) -> str:
     """
     Returns a witty, coffee-themed threat message based on user impatience.
@@ -48,6 +49,7 @@ def generate_threat_message(impatient: bool) -> str:
         "The cup is full. Your mind is empty. That's not okay."
     ]
     return threats[impatient]
+
 
 def main():
     """
@@ -79,7 +81,7 @@ def main():
     
     # Generate and output threat
     threat = generate_threat_message(impatient)
-    print(f"\n☕ {threat}")
+    print(f\n☕ {threat})
 
 if __name__ == "__main__":
     main()
