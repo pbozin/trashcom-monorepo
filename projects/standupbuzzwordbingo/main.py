@@ -69,7 +69,7 @@ def parse_args():
             raise argparse.ArgumentTypeError('followup must be a string')
         return args
     except SystemExit:
-        # If parse_args raises SystemExit due to invalid args, we don't want to propagate it
+        # If parse_args raises SystemExit due to invalid args, we don or propagate it
         # Instead, we return a safe default
         return parser.parse_args([])
 
