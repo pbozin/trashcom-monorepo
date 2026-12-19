@@ -20,12 +20,17 @@ def calculate_risk_score(date, meetings):
     valid_meetings = [m for m in meetings if m is not None and m != '']
     has_valid_meetings = len(valid_meetings) > 0
 
+    # Raise ValueError if invalid input (None or empty string) is present
+    if any(m is None or m == '' for m in meetings):
+        raise ValueError("Invalid meeting time: meeting cannot be None or empty string.")
+
     if is_friday and has_valid_meetings:
         return 8
     elif is_friday and not has_valid_meetings:
         return 3
     else:
         return 0
+
 
 def main():
     import argparse
