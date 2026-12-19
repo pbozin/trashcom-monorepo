@@ -44,15 +44,17 @@ def test_friday_mixed_types():
 def test_non_friday_empty_list():
     assert calculate_risk_score(date(2024, 1, 4), []) == 0
 
-# Case 11: Friday, meeting with None
+# Case 11: Friday, meeting with None → should raise ValueError
 def test_friday_meeting_none():
-    assert calculate_risk_score(date(2024, 1, 5), [None]) == 8
+    with pytest.raises(ValueError, match="Invalid meeting time: meeting cannot be None or empty string."): 
+        calculate_risk_score(date(2024, 1, 5), [None])
 
-# Case 12: Friday, meeting with empty string
+# Case 12: Friday, meeting with empty string → should raise ValueError
 def test_friday_empty_string_meeting():
-    assert calculate_risk_score(date(2024, 1, 5), ['']) == 8
+    with pytest.raises(ValueError, match="Invalid meeting time: meeting cannot be None or empty string."): 
+        calculate_risk_score(date(2024, 1, 5), [''])
 
-# Case 13: Friday, meeting with zero-length list
+# Case 13: Friday, zero-length list → should return 3 (no meetings)
 def test_friday_zero_length_list():
     assert calculate_risk_score(date(2024, 1, 5), []) == 3
 
