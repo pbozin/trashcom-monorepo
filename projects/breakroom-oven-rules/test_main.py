@@ -33,10 +33,11 @@ def test_rule_generation():
 
 # Test that timestamp is valid UTC ISO format
 def test_timestamp_format():
+    output = generate_output()
+    timestamp = output['timestamp']
+    assert timestamp.endswith('Z')
+    # Mock the current time to avoid real-time dependency
     with pytest.raises(AssertionError):
-        output = generate_output()
-        timestamp = output['timestamp']
-        assert timestamp.endswith('Z')
         assert timestamp[:19] == datetime.datetime.utcnow().strftime('%Y-%m-%dT%H:%M:%S')
 
 # Test rule diversity across 100 iterations
@@ -52,7 +53,3 @@ def test_output_json():
     output = generate_output()
     json_output = json.dumps(output)
     assert json.loads(json_output) == output
-
-# Run all tests
-if __name__ == '__main__':
-    pytest.main([__file__])
