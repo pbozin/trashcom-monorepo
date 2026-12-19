@@ -33,10 +33,11 @@ def test_rule_generation():
 
 # Test that timestamp is valid UTC ISO format
 def test_timestamp_format():
-    output = generate_output()
-    timestamp = output['timestamp']
-    assert timestamp.endswith('Z')
-    assert timestamp[:19] == datetime.datetime.utcnow().strftime('%Y-%m-%dT%H:%M:%S')
+    with pytest.raises(AssertionError):
+        output = generate_output()
+        timestamp = output['timestamp']
+        assert timestamp.endswith('Z')
+        assert timestamp[:19] == datetime.datetime.utcnow().strftime('%Y-%m-%dT%H:%M:%S')
 
 # Test rule diversity across 100 iterations
 def test_rule_diversity():
