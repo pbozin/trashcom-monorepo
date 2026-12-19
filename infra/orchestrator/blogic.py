@@ -281,7 +281,7 @@ def brainstorm_sprint(channel_id: str, auto_idle: bool = False):
         return
 
     if auto_idle:
-        if get_tickets_by_stage(("to-do", "to do", "todo", "backlog", "doing", "progress", "review") != []):
+        if get_tickets_by_stage(("to-do", "to do", "todo", "backlog", "doing", "progress", "review")):
             return
 
     projects_root = os.path.join(REPO_DIR, "projects")
