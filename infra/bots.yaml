@@ -18,7 +18,7 @@ bots:
   adam:
     role: "admin"
     display_name: "Adam (Admin)"
-    bio: "Ops & Scrum Admin at Trashcom"
+    bio: "Ops & Scrum Admin"
     avatar: "infra/avatars/adam.jpeg"
     skills: ["scrum", "vikunja", "github", "planning", "status"]
     temperature: 0.4
@@ -31,7 +31,7 @@ bots:
   dave:
     role: "developer"
     display_name: "Dave (Dev)"
-    bio: "Python & Systems Engineer at Trashcom"
+    bio: "Python & Systems Engineer"
     avatar: "infra/avatars/dave.png"
     skills: ["python", "coding", "bugfix", "architecture"]
     temperature: 0.25
@@ -48,7 +48,7 @@ bots:
   trus:
     role: "tester"
     display_name: "Trus (Tester)"
-    bio: "Skeptical QA & Pytest Engineer at Trashcom"
+    bio: "Skeptical QA & Pytest Engineer"
     avatar: "infra/avatars/trus.jpg"
     skills: ["pytest", "qa", "testing", "verification"]
     temperature: 0.1
@@ -61,7 +61,7 @@ bots:
   chan:
     role: "debugger"
     display_name: "Chan (Debugger)"
-    bio: "Veteran System Analyst and Debugger at Trashcom"
+    bio: "Debugger and System Analyst"
     avatar: "infra/avatars/chan.jpeg"
     temperature: 0.15
     coder_temperature: 0.1
