@@ -4,71 +4,74 @@ from main import calculate_risk_score
 
 # Test cases: 15 varied cases covering edge cases and logic paths
 
-# Case 1: Non-Friday, no meetings
 def test_non_friday_no_meetings():
     assert calculate_risk_score(date(2024, 1, 1), []) == 0
 
-# Case 2: Non-Friday, one meeting
 def test_non_friday_one_meeting():
     assert calculate_risk_score(date(2024, 1, 2), ['10:00 AM']) == 0
 
-# Case 3: Non-Friday, multiple meetings
 def test_non_friday_multiple_meetings():
     assert calculate_risk_score(date(2024, 1, 3), ['10:00 AM', '11:30 AM']) == 0
 
-# Case 4: Friday, no meetings
 def test_friday_no_meetings():
     assert calculate_risk_score(date(2024, 1, 5), []) == 3
 
-# Case 5: Friday, one meeting
 def test_friday_one_meeting():
     assert calculate_risk_score(date(2024, 1, 5), ['10:00 AM']) == 8
 
-# Case 6: Friday, multiple meetings
 def test_friday_multiple_meetings():
     assert calculate_risk_score(date(2024, 1, 5), ['10:00 AM', '11:30 AM']) == 8
 
-# Case 7: Friday, empty list (same as no meetings)
 def test_friday_empty_list():
     assert calculate_risk_score(date(2024, 1, 5), []) == 3
 
-# Case 8: Friday, meeting with string
 def test_friday_meeting_string():
     assert calculate_risk_score(date(2024, 1, 5), ['11:00 AM']) == 8
 
-# Case 9: Friday, meeting with mixed types
 def test_friday_mixed_types():
     assert calculate_risk_score(date(2024, 1, 5), ['10:00 AM', 123]) == 8
 
-# Case 10: Non-Friday, empty list
 def test_non_friday_empty_list():
     assert calculate_risk_score(date(2024, 1, 4), []) == 0
 
-# Case 11: Friday, meeting with None
 def test_friday_meeting_none():
     assert calculate_risk_score(date(2024, 1, 5), [None]) == 8
 
-# Case 12: Friday, meeting with empty string
 def test_friday_empty_string_meeting():
     assert calculate_risk_score(date(2024, 1, 5), ['']) == 8
 
-# Case 13: Friday, meeting with zero-length list
 def test_friday_zero_length_list():
     assert calculate_risk_score(date(2024, 1, 5), []) == 3
 
-# Case 14: Non-Friday, meeting with one item
 def test_non_friday_single_item():
     assert calculate_risk_score(date(2024, 1, 6), ['10:00']) == 0
 
-# Case 15: Edge: Invalid date (but valid in range)
 def test_valid_date_edge():
     assert calculate_risk_score(date(2024, 12, 29), ['10:00 AM']) == 0
 
-# Bonus: Verify no side effects or crashes
 def test_no_crash():
     assert calculate_risk_score(date(2024, 1, 1), ['']) != None
 
-# All assertions must pass — no mocking, no sleeps, no time.sleep()
+# Bonus: Validate that meeting parsing handles invalid inputs gracefully
+
+def test_invalid_time_format():
+    with pytest.raises(ValueError):
+        calculate_risk_score(date(2024, 1, 1), ['invalid:time'])
+
+# Bonus: Validate that meeting parsing handles malformed inputs
+
+def test_meeting_with_non_string():
+    assert calculate_risk_score(date(2024, 1, 5), [123, '10:00']) == 8
+
+# Bonus: Validate that meeting parsing handles empty input
+
+def test_empty_meeting_input():
+    assert calculate_risk_score(date(2024, 1, 5), []) == 3
+
+# Bonus: Validate that meeting parsing handles mixed valid/invalid
+
+def test_mixed_valid_invalid():
+    assert calculate_risk_score(date(2024, 1, 5), ['10:00', None, '11:00']) == 8
 
 if __name__ == '__main__':
     pytest.main(['-v'])
