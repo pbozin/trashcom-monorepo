@@ -52,3 +52,4 @@ def get_timestamp():
     Returns a UTC timestamp in ISO 8601 format (e.g., '2023-10-01T12:00:00Z')
     """
     return datetime.datetime.utcnow().strftime('%Y-%m-%dT%H:%M:%SZ')
+

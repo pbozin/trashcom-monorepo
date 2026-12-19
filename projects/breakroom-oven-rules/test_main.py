@@ -51,7 +51,6 @@ def test_rule_content():
     ]
     assert rule in valid_rules
 
-# Ensure the rule is different on consecutive calls
 def test_consecutive_rules_different():
     rule1 = generate_rule()
     rule2 = generate_rule()
