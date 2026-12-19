@@ -1,1 +1,4 @@
-def test_generate_failure_scenario():\n    # Ensure the function exists and returns a string\n    scenario = generate_failure_scenario()\n    assert isinstance(scenario, str), 'The scenario must be a string.'
+def test_generate_failure_scenario():
+    # Ensure the function exists and returns a string
+    scenario = generate_failure_scenario()
+    assert isinstance(scenario, str), 'The scenario must be a string.'
