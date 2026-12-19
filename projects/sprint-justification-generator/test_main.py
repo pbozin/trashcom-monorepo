@@ -39,7 +39,7 @@ def test_three_buzzwords(buzzword1, buzzword2, buzzword3):
 @pytest.mark.parametrize("buzzword", BUZZWORDS)
 def test_random_selection(buzzword):
     result = generate_justification()
-    # Ensure at least three distinct buzzwords are used
+    # Extract all buzzwords from the result and check if at least three are present
     words = [w.lower() for w in result.lower().split() if w.lower() in BUZZWORDS]
     assert len(words) >= 3, f"Only {len(words)} buzzwords found in result"
 
