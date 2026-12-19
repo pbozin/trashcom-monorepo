@@ -1,6 +1,7 @@
 import datetime
 import sys
 
+
 def calculate_risk_score(date, meetings):
     """
     Calculate risk score based on whether today is Friday and if meetings are scheduled.
@@ -24,6 +25,7 @@ def calculate_risk_score(date, meetings):
         return 3
     else:
         return 0
+
 
 def main():
     """
