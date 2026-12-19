@@ -11,17 +11,14 @@ from mm_tools import (
     get_new_posts,
     get_dm_channels_for_bot,
 )
-from gh_tools import get_repo
-from vk_tools import get_tickets_by_stage
 from blogic import (
     REPO_LOCK,
     brainstorm_sprint,
     claim_next_card,
     dispatch_mention,
     handle_dm_message,
-    resolve_pr_from_review,
+    handle_founder_command,
     watercooler_banter,
-    run_real_sprint,
     run_in_bg,
 )
 
@@ -29,11 +26,16 @@ from blogic import (
 def main():
     print("Starting Monorepo + DM Orchestrator...")
     wait_for_services()
-    channel_id = get_channel_id()
+    standup_id = get_channel_id("standup")
     bot_map = get_bot_user_map()
     bot_ids = set(bot_map.values())
     uid_to_bot = {uid: f"@{name}" for name, uid in bot_map.items()}
-    last_ts = int(time.time() * 1000)
+
+    start_ts = int(time.time() * 1000)
+    last_ts_by_channel = {standup_id: start_ts}
+    dm_channels_cache = {}
+    last_dm_discovery = 0.0
+
     last_board_scan = time.time()
     last_banter = time.time()
     last_work_time = time.time()
@@ -41,69 +43,65 @@ def main():
 
     post_chat(
         ADMIN_BOT,
-        channel_id,
-        f"Morning team! DMs are live.\n@founder: reply **`start sprint`** or **`brainstorm`** here\nor DM `@{ADMIN_BOT}`, `@{DEV_BOT}`, `@{DEBUGGER_BOT}` or `@{TESTER_BOT}` anytime!",
+        standup_id,
+        f"Morning team! DMs are live.\n@founder: reply **`start sprint`** or **`brainstorm`** here "
+        f"(or DM `@{ADMIN_BOT}`, `@{DEV_BOT}`, `@{DEBUGGER_BOT}`, or `@{TESTER_BOT}` anytime)!",
     )
 
     while True:
         try:
-            # 1. Poll #standup channel (allowing bot-to-bot @mentions)
-            for post in get_new_posts(channel_id, ADMIN_BOT, bot_ids, last_ts, allow_bot_mentions=True):
-                last_ts = max(last_ts, post["create_at"])
+            # 1. Poll #standup channel (human commands + bot-to-bot orders)
+            for post in get_new_posts(
+                standup_id, ADMIN_BOT, bot_ids, last_ts_by_channel.get(standup_id, start_ts), allow_bot_mentions=True
+            ):
+                last_ts_by_channel[standup_id] = max(last_ts_by_channel.get(standup_id, start_ts), post["create_at"])
                 text = post["message"].strip()
                 sender = uid_to_bot.get(post["user_id"], "@founder")
                 add_history(sender, text)
 
-                if sender == "@founder" and text.lower().startswith("build "):
-                    body = text[6:].strip()
-                    raw_slug, pitch = body.split(":", 1) if ":" in body else ("custom-app", body)
-                    slug = re.sub(r"[^a-z0-9\-]", "", raw_slug.lower().strip()) or "custom-app"
-                    run_in_bg(run_real_sprint, channel_id, slug, pitch.strip())
-                elif sender == "@founder" and text.lower().startswith("review"):
-                    pr_match = re.search(r"#?(\d+)", text)
-                    if pr_match:
-                        run_in_bg(resolve_pr_from_review, channel_id, int(pr_match.group(1)))
-                    else:
-                        open_prs = list(get_repo().get_pulls(state="open"))
-                        if open_prs:
-                            run_in_bg(resolve_pr_from_review, channel_id, open_prs[0].number)
-                        else:
-                            post_chat(ADMIN_BOT, channel_id, "Checked GitHub—there are no open PRs right now!")
-                elif sender == "@founder" and text.lower().startswith("start sprint"):
-                    run_in_bg(
-                        run_real_sprint,
-                        channel_id,
-                        "coffee-cup",
-                        "A Python script that enforces a strict 5-minute cooldown between sips and threaten to report impatient users.",
-                    )
-                else:
-                    dispatch_mention(channel_id, sender, text)
+                if sender == "@founder" and handle_founder_command(standup_id, text):
+                    continue
+                dispatch_mention(standup_id, sender, text)
 
-            # 2. Poll Direct Message channels for each bot (human messages only)
-            for bot_name, bot_uid in bot_map.items():
-                for dm_ch_id in get_dm_channels_for_bot(bot_name, bot_uid):
-                    for dm_post in get_new_posts(dm_ch_id, bot_name, bot_ids, last_ts, allow_bot_mentions=False):
-                        last_ts = max(last_ts, dm_post["create_at"])
-                        run_in_bg(handle_dm_message, bot_name, dm_ch_id, dm_post["message"].strip(), bot_map)
+            # 2. Refresh DM channel list every 30s, then poll each DM channel with its own cursor
+            if time.time() - last_dm_discovery >= 30:
+                dm_channels_cache = {
+                    bot_name: get_dm_channels_for_bot(bot_name, bot_uid)
+                    for bot_name, bot_uid in bot_map.items()
+                }
+                last_dm_discovery = time.time()
 
-            # 3. Check Vikunja board every 60 seconds when idle
+            for bot_name, dm_channels in dm_channels_cache.items():
+                for dm_ch_id in dm_channels:
+                    ch_cursor = last_ts_by_channel.get(dm_ch_id, start_ts)
+                    for dm_post in get_new_posts(dm_ch_id, bot_name, bot_ids, ch_cursor, allow_bot_mentions=False):
+                        last_ts_by_channel[dm_ch_id] = max(last_ts_by_channel.get(dm_ch_id, start_ts), dm_post["create_at"])
+                        run_in_bg(
+                            handle_dm_message,
+                            bot_name,
+                            dm_ch_id,
+                            standup_id,
+                            dm_post["message"].strip(),
+                            bot_map,
+                        )
+
+            # 3. Check Vikunja board in background every 60s when idle
             if time.time() - last_board_scan >= 60:
                 last_board_scan = time.time()
-                claim_next_card(channel_id)
+                run_in_bg(claim_next_card, standup_id)
 
             # 4. Occasional random watercooler banter
             if time.time() - last_banter >= next_banter_in:
                 last_banter = time.time()
                 next_banter_in = random.randint(3, 9) * 100
-                run_in_bg(watercooler_banter, channel_id)
+                run_in_bg(watercooler_banter, standup_id)
 
             # 5. Brainstorm new project when board is empty
             if REPO_LOCK.locked():
                 last_work_time = time.time()
             elif time.time() - last_work_time >= 900:
-                if not get_tickets_by_stage(("to-do", "to do", "todo", "backlog", "doing", "progress", "review")):
-                    last_work_time = time.time()
-                    run_in_bg(brainstorm_sprint, channel_id)
+                last_work_time = time.time()
+                run_in_bg(brainstorm_sprint, standup_id, True)
 
         except Exception:
             traceback.print_exc()

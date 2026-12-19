@@ -27,7 +27,7 @@ def wait_for_services():
 
 
 def get_channel_id(slug: str = "standup") -> str:
-    return CHANNELS[slug]
+    return CHANNELS.get(slug) or CHANNELS["standup"]
 
 
 def post_chat(bot_name: str, channel_id: str, message: str, is_dm: bool = False):

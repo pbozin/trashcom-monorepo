@@ -26,7 +26,7 @@ from config import (
     add_dm_history,
     get_bot_by_role,
 )
-from mm_tools import post_chat, open_bot_to_bot_dm
+from mm_tools import post_chat, open_bot_to_bot_dm, get_channel_id
 from vk_tools import (
     create_ticket,
     update_ticket,
@@ -44,24 +44,40 @@ from gh_tools import (
     apply_and_push_files,
     get_pr_feedback,
     get_git_summary,
+    get_latest_pr_feedback,
     infer_project_dir_from_pr,
-    write_project_files,
     read_project_files,
-    checkout_branch,
-    create_feature_branch,
+    prepare_branch,
+    ensure_repo_cloned,
     create_pr,
     comment_on_pr,
-    run_git,
     run_pytest,
     get_repo,
-    sync_monorepo,
     merge_pr_and_sync_main,
 )
 
-pr_attempts = {}  # Tracks QA retry count per PR number
+pr_attempts = {}
 
+DISPATCHED_TICKETS = set()
+BOARD_LOCK = threading.Lock()
 REPO_LOCK = threading.Lock()
+TASK_LOCK = threading.Lock()
+ACTIVE_TASKS = set()
 CURRENT_DEV_TASK = ""
+
+
+def try_acquire_task(task_key: tuple) -> bool:
+    with TASK_LOCK:
+        if task_key in ACTIVE_TASKS:
+            return False
+        ACTIVE_TASKS.add(task_key)
+        return True
+
+
+def release_task(task_key: tuple):
+    with TASK_LOCK:
+        ACTIVE_TASKS.discard(task_key)
+
 
 def run_in_bg(fn, *args, **kwargs):
     """Runs heavy repo/LLM tasks in a daemon thread so #standup & DMs stay responsive."""
@@ -80,6 +96,57 @@ BANTER_TOPICS = [
     "Joke about legacy technical debt or a suspiciously flaky unit test.",
     "Comment on how warm the server room is getting during sprint crunch.",
 ]
+
+
+def handle_founder_command(standup_channel_id: str, text: str, reply_channel_id: str | None = None, responder_bot: str = ADMIN_BOT) -> bool:
+    """Executes @founder slash/text commands from either #standup or a DM, routing team orders to #standup."""
+    low = text.lower().strip()
+    target_reply_ch = reply_channel_id or standup_channel_id
+    is_dm = target_reply_ch != standup_channel_id
+
+    if low.startswith("build "):
+        body = text[6:].strip()
+        raw_slug, pitch = body.split(":", 1) if ":" in body else ("custom-app", body)
+        slug = re.sub(r"[^a-z0-9\-]", "", raw_slug.lower().strip()) or "custom-app"
+        if is_dm:
+            post_chat(responder_bot, target_reply_ch, f"On it! Spinning up sprint `{slug}` and posting the kickoff order in #standup.", is_dm=True)
+        run_in_bg(run_real_sprint, standup_channel_id, slug, pitch.strip())
+        return True
+
+    if low.startswith("start sprint"):
+        if is_dm:
+            post_chat(responder_bot, target_reply_ch, "Copy that—kicking off the `coffee-cup` sprint and assigning the first ticket in #standup.", is_dm=True)
+        run_in_bg(
+            run_real_sprint,
+            standup_channel_id,
+            "coffee-cup",
+            "A Python script that enforces a strict 5-minute cooldown between sips and threatens to report impatient users.",
+        )
+        return True
+
+    if "brainstorm" in low:
+        if is_dm:
+            post_chat(responder_bot, target_reply_ch, "Brainstorming a fresh project now—I'll post the pitch and ticket orders in #standup.", is_dm=True)
+        run_in_bg(brainstorm_sprint, standup_channel_id)
+        return True
+
+    if low.startswith("review"):
+        pr_match = re.search(r"#?(\d+)", text)
+        if pr_match:
+            pr_num = int(pr_match.group(1))
+        else:
+            open_prs = list(get_repo().get_pulls(state="open"))
+            if not open_prs:
+                post_chat(responder_bot, target_reply_ch, "Checked GitHub—there are no open PRs right now!", is_dm=is_dm)
+                return True
+            pr_num = open_prs[0].number
+
+        if is_dm:
+            post_chat(responder_bot, target_reply_ch, f"Pulling your GitHub review on PR #{pr_num} and coordinating the fix in #standup.", is_dm=True)
+        run_in_bg(resolve_pr_from_review, standup_channel_id, pr_num)
+        return True
+
+    return False
 
 
 def watercooler_banter(channel_id: str):
@@ -123,10 +190,9 @@ def get_live_studio_context() -> str:
 
 
 def extract_json(raw_text: str) -> dict:
-    """Safely extracts and merges one or more JSON objects from LLM output."""
+    """Extracts the primary JSON object from LLM output without merging stray blocks."""
     cleaned = re.sub(r"```(?:json)?", "", raw_text).replace("```", "").strip()
     decoder = json.JSONDecoder(strict=False)
-    merged = {}
     idx = 0
 
     while idx < len(cleaned):
@@ -134,16 +200,14 @@ def extract_json(raw_text: str) -> dict:
         if start == -1:
             break
         try:
-            obj, end_idx = decoder.raw_decode(cleaned, start)
-            if isinstance(obj, dict):
-                merged.update(obj)
-            idx = end_idx
+            obj, _ = decoder.raw_decode(cleaned, start)
+            if isinstance(obj, dict) and obj:
+                return obj
         except json.JSONDecodeError:
-            idx = start + 1
+            pass
+        idx = start + 1
 
-    if not merged:
-        raise ValueError(f"Could not parse valid JSON from model output:\n{raw_text[:300]}")
-    return merged
+    raise ValueError(f"Could not parse valid JSON from model output:\n{raw_text[:300]}")
 
 
 def ask_bot(
@@ -152,12 +216,13 @@ def ask_bot(
     code_only: bool = False,
     extra_context: str = "",
     use_coder: bool = False,
+    coder_plaintext: bool = False,
     include_history: bool = True,
     is_dm: bool = False,
 ) -> str:
     transcript = "" if (use_coder or code_only or not include_history or is_dm) else "\n".join(shared_history[-10:])
     context_block = f"\nLive studio state:\n{extra_context}\n" if extra_context else ""
-    if use_coder or code_only:
+    if (use_coder or code_only) and not coder_plaintext:
         chat_guard = ""
     elif is_dm:
         chat_guard = "\n(Reply naturally as a helpful teammate in a Direct Message. Use as much detail or code examples as helpful.)"
@@ -193,7 +258,7 @@ def ask_bot(
         },
     }
 
-    if use_coder:
+    if use_coder and not coder_plaintext:
         payload["format"] = "json"
         #payload["options"].update({
         #    "num_thread": 5,
@@ -209,11 +274,15 @@ def ask_bot(
     return reply
 
 
-def brainstorm_sprint(channel_id: str):
+def brainstorm_sprint(channel_id: str, auto_idle: bool = False):
     """Admin inspects existing projects, invents a fresh Python CLI app, and kicks off a sprint."""
     if REPO_LOCK.locked():
         post_chat(ADMIN_BOT, channel_id, "We already have a sprint in progress—will brainstorm once the board clears!")
         return
+
+    if auto_idle:
+        if get_tickets_by_stage(("to-do", "to do", "todo", "backlog", "doing", "progress", "review") != []):
+            return
 
     projects_root = os.path.join(REPO_DIR, "projects")
     existing = sorted(os.listdir(projects_root)) if os.path.exists(projects_root) else []
@@ -250,7 +319,8 @@ def brainstorm_sprint(channel_id: str):
     idea_note = ask_bot(
         ADMIN_BOT,
         f"Announce in 1-2 short sentences (NO code blocks, do NOT use @ or # symbols) that you just brainstormed a new product `{slug}`: {pitch}, and you're spinning up the sprint tickets now!",
-        include_history=False,
+        use_coder=True,
+        coder_plaintext=True,
     )
     idea_note = re.sub(r"[@#]", "", idea_note).strip()
     post_chat(ADMIN_BOT, channel_id, idea_note)
@@ -259,23 +329,39 @@ def brainstorm_sprint(channel_id: str):
 
 
 def devel_apply_code(project_rel_dir: str, branch_name: str, prompt: str, retry_hint: str, commit_msg: str) -> bool:
-    """Helper for Developer bot to generate code JSON, write files, nudge once if unchanged, and push."""
+    """Helper for Developer bot to generate code JSON, write files, nudge once on error/no-op, and push."""
     project_abs_dir = os.path.join(REPO_DIR, project_rel_dir)
-    fixed_files = extract_json(ask_bot(DEV_BOT, prompt, use_coder=True))
-    if apply_and_push_files(project_rel_dir, fixed_files, branch_name, commit_msg):
-        return True
+    error_reason = ""
+
+    try:
+        fixed_files = extract_json(ask_bot(DEV_BOT, prompt, use_coder=True))
+        ok, error_reason = apply_and_push_files(project_rel_dir, fixed_files, branch_name, commit_msg)
+        if ok:
+            return True
+    except (json.JSONDecodeError, ValueError) as e:
+        error_reason = f"Malformed JSON output: {e}"
 
     retry_prompt = (
-        f"You returned identical files with zero changes. {retry_hint}\n"
+        f"Previous attempt failed: {error_reason}\n"
+        f"{retry_hint}\n"
         f"Current files:\n{read_project_files(project_abs_dir)}\n\n"
-        f"Return ONLY the updated JSON object mapping filenames to file contents."
+        f"Return ONLY valid JSON using bare filenames (e.g. {{\"main.py\": \"...\", \"test_main.py\": \"...\"}})."
     )
-    fixed_files = extract_json(ask_bot(DEV_BOT, retry_prompt, use_coder=True))
-    return apply_and_push_files(project_rel_dir, fixed_files, branch_name, commit_msg)
+    try:
+        fixed_files = extract_json(ask_bot(DEV_BOT, retry_prompt, use_coder=True))
+        ok, _ = apply_and_push_files(project_rel_dir, fixed_files, branch_name, commit_msg)
+        return ok
+    except (json.JSONDecodeError, ValueError) as e:
+        print(f"[devel_apply_code] Retry failed: {e}")
+        return False
 
 
-def handle_dm_message(bot_name: str, dm_channel_id: str, user_text: str, bot_map: dict):
+def handle_dm_message(bot_name: str, dm_channel_id: str, standup_channel_id: str, user_text: str, bot_map: dict):
     add_dm_history(bot_name, "Founder", user_text)
+
+    if handle_founder_command(standup_channel_id, user_text, reply_channel_id=dm_channel_id, responder_bot=bot_name):
+        return
+
     live_state = get_live_studio_context()
     dm_transcript = "\n".join(dm_histories[bot_name][-20:])
 
@@ -324,11 +410,20 @@ def handle_dm_message(bot_name: str, dm_channel_id: str, user_text: str, bot_map
             post_chat(bot_name, dm_channel_id, followup, is_dm=True)
 
 
+def _extract_ticket_id(pr) -> int | None:
+    """Extracts Vikunja Ticket #ID from PR body ('Closes Vikunja Ticket #12') or branch name."""
+    match = re.search(r"Ticket\s*#(\d+)", pr.body or "", re.IGNORECASE)
+    if match:
+        return int(match.group(1))
+    branch_match = re.search(r"-t(\d+)$", pr.head.ref)
+    return int(branch_match.group(1)) if branch_match else None
+
+
 def resolve_pr_from_review(channel_id: str, pr_number: int):
     """Reads Founder's GitHub PR review, directs developer to fix, and pings tester."""
     global CURRENT_DEV_TASK
     with REPO_LOCK:
-        CURRENT_DEV_TASK = f"Applying Founder review feedback on PR #{pr_number}"
+        CURRENT_DEV_TASK = f"Applying review feedback on PR #{pr_number}"
         try:
             repo = get_repo()
             pr = repo.get_pull(pr_number)
@@ -342,20 +437,27 @@ def resolve_pr_from_review(channel_id: str, pr_number: int):
             project_rel_dir = infer_project_dir_from_pr(pr)
             project_abs_dir = os.path.join(REPO_DIR, project_rel_dir)
 
-            # 1. Admin reads the Founder's review and briefs Developer (without @mentioning DEV_BOT so it doesn't double-trigger)
+            # 1. Admin reads the review and briefs Developer (without @mentioning DEV_BOT so it doesn't double-trigger)
             summary = ask_bot(
                 ADMIN_BOT,
-                f"You read the Founder's review on PR #{pr_number}:\n{feedback}\n\n"
+                f"You read the review on PR #{pr_number}:\n{feedback}\n\n"
                 f"Summarize in 1-2 short sentences (NO code blocks, do NOT @mention anyone) that {DEV_BOT} is pushing the fix now.",
-                include_history=False,
+                use_coder=True,
+                coder_plaintext=True,
             )
             summary = re.sub(r"@(\w+)", r"\1", summary)
             post_chat(ADMIN_BOT, channel_id, summary)
 
             # 2. Check out PR branch and have Developer push the review fix
-            checkout_branch(branch_name)
+
+            # move ticket to Doing and announces in #standup
+            ticket_id = _extract_ticket_id(pr_number)
+            if ticket_id:
+                move_ticket_to_column(ticket_id, ("doing", "progress"))
+
+            prepare_branch(branch_name, from_main=False)
             fix_prompt = (
-                f"Founder review on GitHub PR #{pr_number}:\n{feedback}\n\n"
+                f"Review on GitHub PR #{pr_number}:\n{feedback}\n\n"
                 f"Current files in `{project_rel_dir}/`:\n{read_project_files(project_abs_dir)}\n\n"
                 f"Apply all requested changes and return ONLY a valid JSON object mapping filenames to file contents."
             )
@@ -364,16 +466,19 @@ def resolve_pr_from_review(channel_id: str, pr_number: int):
                 branch_name,
                 fix_prompt,
                 retry_hint=f"You MUST modify files in `{project_rel_dir}/` to address: {feedback}",
-                commit_msg=f"fix: address founder review on PR #{pr_number}",
+                commit_msg=f"fix: address review on PR #{pr_number}",
             )
 
             # 3. Hand off to Tester in #standup so handle_tester_mention() triggers on next poll
+            if ticket_id:
+                move_ticket_to_column(ticket_id, ("review", "qa", "testing"))
             pr_attempts.pop(pr_number, None)
             handoff = ask_bot(
                 DEV_BOT,
                 f"Tell @{TESTER_BOT} you pushed the review fix on PR #{pr_number}. "
                 f"Reply in 1-2 short sentences (NO code blocks) asking to run pytest.",
-                include_history=False,
+                use_coder=True,
+                coder_plaintext=True,
             )
             if f"@{TESTER_BOT}" not in handoff.lower():
                 handoff = f"@{TESTER_BOT} {handoff}"
@@ -382,15 +487,6 @@ def resolve_pr_from_review(channel_id: str, pr_number: int):
             post_chat(DEV_BOT, channel_id, handoff)
         finally:
             CURRENT_DEV_TASK = ""
-
-
-def _extract_ticket_id(pr) -> int | None:
-    """Extracts Vikunja Ticket #ID from PR body ('Closes Vikunja Ticket #12') or branch name."""
-    match = re.search(r"Ticket\s*#(\d+)", pr.body or "", re.IGNORECASE)
-    if match:
-        return int(match.group(1))
-    branch_match = re.search(r"-t(\d+)$", pr.head.ref)
-    return int(branch_match.group(1)) if branch_match else None
 
 
 def post_pr_and_ticket_note(pr, ticket_id: int | None, note: str):
@@ -408,83 +504,110 @@ def post_pr_and_ticket_note(pr, ticket_id: int | None, note: str):
 
 
 def handle_tester_mention(channel_id: str, pr_number: int):
-    """Tester checks out PR branch, runs pytest, and tags Admin, Developer, or Founder."""
-    with REPO_LOCK:
-        repo = get_repo()
-        pr = repo.get_pull(pr_number)
+    """Tester runs pytest and moves ticket to Done, To-Do (for Dave), or Blocking (and pings Chan)."""
+    task_key = ("test_pr", pr_number)
+    if not try_acquire_task(task_key):
+        return
+    try:
+        with REPO_LOCK:
+            repo = get_repo()
+            pr = repo.get_pull(pr_number)
 
-        if pr.state != "open":
-            post_chat(TESTER_BOT, channel_id, f"PR #{pr_number} is already `{pr.state}`—skipping test run.")
-            return
+            if pr.state != "open":
+                post_chat(TESTER_BOT, channel_id, f"PR #{pr_number} is already `{pr.state}`—skipping test run.")
+                return
 
-        project_rel_dir = infer_project_dir_from_pr(pr)
-        ticket_id = _extract_ticket_id(pr)
-        checkout_branch(pr.head.ref)
+            project_rel_dir = infer_project_dir_from_pr(pr)
+            ticket_id = _extract_ticket_id(pr)
+            prepare_branch(pr.head.ref, from_main=False)
 
-        attempt = pr_attempts.get(pr_number, 0) + 1
-        pr_attempts[pr_number] = attempt
+            attempt = pr_attempts.get(pr_number, 0) + 1
+            pr_attempts[pr_number] = attempt
 
-        passed, test_output = run_pytest(project_rel_dir)
-
-        if passed:
-            pr_attempts.pop(pr_number, None)
-            signoff = ask_bot(
+            ack = ask_bot(
                 TESTER_BOT,
-                f"All pytest tests PASSED on attempt {attempt}/3 for PR #{pr_number}! "
-                f"Write 1 short sentence addressed directly to @{ADMIN_BOT} (do NOT mention @{DEV_BOT} or @{TESTER_BOT}) to merge PR #{pr_number}.",
-                include_history=False,
+                f"Write 1 short sentence (NO code blocks, do NOT use @ or # symbols) saying you checked out "
+                f"PR #{pr_number} and are running pylint and pytest (attempt {attempt}/3).",
+                use_coder=True,
+                coder_plaintext=True,
             )
-            signoff = re.sub(rf"@({re.escape(DEV_BOT)}|{re.escape(TESTER_BOT)})\b", r"\1", signoff, flags=re.IGNORECASE)
-            if f"@{ADMIN_BOT}" not in signoff.lower():
-                signoff = f"@{ADMIN_BOT} {signoff}"
-            if f"#{pr_number}" not in signoff:
-                signoff = f"{signoff} (PR #{pr_number})"
-            post_chat(TESTER_BOT, channel_id, signoff)
-            return
+            ack = re.sub(r"[@#]", "", ack).strip()
+            post_chat(TESTER_BOT, channel_id, ack)
 
-        if ticket_id:
-            move_ticket_to_column(ticket_id, ("doing", "progress"))
+            passed, test_output = run_pytest(project_rel_dir)
+            reviews_ch = get_channel_id("code-reviews")
+            alerts_ch = get_channel_id("alerts")
 
-        if attempt < 3:
-            summary = ask_bot(
-                TESTER_BOT,
-                f"Pytest FAILED (attempt {attempt}/3) on PR #{pr_number}:\n{test_output}\n"
-                f"Summarize the exact failure in 1-2 sentences (NO code blocks) and tag @{DEV_BOT} to fix PR #{pr_number}.",
-                include_history=False,
-            )
-            if f"@{DEV_BOT}" not in summary.lower():
-                summary = f"@{DEV_BOT} {summary}"
-            if f"#{pr_number}" not in summary:
-                summary = f"{summary} (PR #{pr_number})"
-            post_pr_and_ticket_note(
-                pr,
-                ticket_id,
-                f"### QA Failure (Attempt {attempt}/3 by @{TESTER_BOT})\n{summary}\n\n```text\n{test_output}\n```",
-            )
-            post_chat(TESTER_BOT, channel_id, f"{summary}\n```text\n{test_output}\n```")
-        else:
-            pr_attempts.pop(pr_number, None)
-            diag = (
-                f"### QA / Dev Blocker Report (PR #{pr_number} on `{pr.head.ref}`)\n"
-                f"**Status:** Auto-closed PR #{pr_number} after 3 failed attempts.\n"
-                f"**Instructions for Debugger (`@chan`):** Inspect the failing assertion or syntax error below, "
-                f"review `projects/{project_rel_dir.split('/')[-1]}/` on `main` (or branch `{pr.head.ref}`), "
-                f"and propose a root-cause fix before moving back to `To-Do`.\n\n"
-                f"```text\n{test_output[-1500:]}\n```"
-            )
-            post_pr_and_ticket_note(pr, ticket_id, diag)
-            pr.edit(state="closed")
-            if ticket_id:
-                move_ticket_to_column(ticket_id, ("blocking", "blocked"))
-                ticket = next((t for t in get_project_tasks() if t["id"] == ticket_id), None)
-                if ticket and "Debugger Fix Instructions" not in ticket.get("description", ""):
-                    run_in_bg(debug_blocking_ticket, channel_id, ticket_id)
-            post_chat(
-                TESTER_BOT,
-                channel_id,
-                f"@founder Blocker alert: PR #{pr_number} failed QA 3 times—closed PR and moved Ticket #{ticket_id or '?'} to **Blocking** so the queue keeps moving!\n"
-                f"```text\n{test_output[-500:]}\n```",
-            )
+            if passed:
+                pr_attempts.pop(pr_number, None)
+                if ticket_id:
+                    move_ticket_to_column(ticket_id, ("done", "complete"))
+
+                post_chat(
+                    TESTER_BOT,
+                    reviews_ch,
+                    f"**QA PASSED** on PR #{pr_number} (Ticket #{ticket_id or '?'}, attempt {attempt}/3).\n```text\n{test_output[-1000:]}\n```",
+                )
+
+                signoff = ask_bot(
+                    TESTER_BOT,
+                    f"All pytest tests PASSED on attempt {attempt}/3 for PR #{pr_number}! "
+                    f"Write 1 short sentence addressed directly to @{ADMIN_BOT} (do NOT mention @{DEV_BOT} or @{TESTER_BOT}) "
+                    f"saying you moved Ticket #{ticket_id or '?'} to Done and asking to merge PR #{pr_number}.",
+                    use_coder=True,
+                    coder_plaintext=True,
+                )
+                signoff = re.sub(rf"@({re.escape(DEV_BOT)}|{re.escape(TESTER_BOT)})\b", r"\1", signoff, flags=re.IGNORECASE)
+                if f"@{ADMIN_BOT}" not in signoff.lower():
+                    signoff = f"@{ADMIN_BOT} {signoff}"
+                if f"#{pr_number}" not in signoff:
+                    signoff = f"{signoff} (PR #{pr_number})"
+                post_chat(TESTER_BOT, channel_id, signoff)
+                return
+
+            if attempt < 3:
+                if ticket_id:
+                    move_ticket_to_column(ticket_id, ("to-do", "to do", "todo", "backlog"))
+                summary = ask_bot(
+                    TESTER_BOT,
+                    f"Pytest FAILED (attempt {attempt}/3) on PR #{pr_number}:\n{test_output[-1500:]}\n"
+                    f"Summarize the exact failure in 1-2 sentences (NO code blocks), note you moved Ticket #{ticket_id or '?'} back to To-Do, "
+                    f"and tag @{DEV_BOT} to fix PR #{pr_number}.",
+                    use_coder=True,
+                    coder_plaintext=True,
+                )
+                if f"@{DEV_BOT}" not in summary.lower():
+                    summary = f"@{DEV_BOT} {summary}"
+                if f"#{pr_number}" not in summary:
+                    summary = f"{summary} (PR #{pr_number})"
+
+                note = f"### QA Failure (Attempt {attempt}/3 by @{TESTER_BOT})\n{summary}\n\n```text\n{test_output[-1800:]}\n```"
+                post_pr_and_ticket_note(pr, ticket_id, note)
+                post_chat(TESTER_BOT, reviews_ch, f"**PR #{pr_number}** — {note}")
+                # Keep #standup clean: only the short handoff message
+                post_chat(TESTER_BOT, channel_id, summary)
+            else:
+                pr_attempts.pop(pr_number, None)
+                diag = (
+                    f"### QA / Dev Blocker Report (PR #{pr_number} on `{pr.head.ref}`)\n"
+                    f"**Status:** Auto-closed PR #{pr_number} after 3 failed attempts.\n"
+                    f"**Instructions for Debugger (`@{DEBUGGER_BOT}`):** Inspect the failing assertion or syntax error below, "
+                    f"review `projects/{project_rel_dir.split('/')[-1]}/` on `main` (or branch `{pr.head.ref}`), "
+                    f"and propose a root-cause fix before moving back to `To-Do`.\n\n"
+                    f"```text\n{test_output[-1500:]}\n```"
+                )
+                post_pr_and_ticket_note(pr, ticket_id, diag)
+                post_chat(TESTER_BOT, alerts_ch, diag)
+                pr.edit(state="closed")
+                if ticket_id:
+                    move_ticket_to_column(ticket_id, ("blocking", "blocked"))
+                post_chat(
+                    TESTER_BOT,
+                    channel_id,
+                    f"@{DEBUGGER_BOT} Ticket #{ticket_id or '?'} is now in **Blocking** after PR #{pr_number} failed QA 3 times (full traceback posted in #alerts)—please run root-cause analysis and re-queue it!",
+                )
+    finally:
+        release_task(task_key)
 
 
 def handle_developer_mention(channel_id: str, pr_number: int, trigger_text: str):
@@ -500,15 +623,42 @@ def handle_developer_mention(channel_id: str, pr_number: int, trigger_text: str)
 
             rel_dir = infer_project_dir_from_pr(pr)
             abs_dir = os.path.join(REPO_DIR, rel_dir)
-            checkout_branch(pr.head.ref)
-            prompt = f"Report on PR #{pr_number}:\n{trigger_text}\n{get_pr_feedback(repo, pr_number)}\n\nFiles in `{rel_dir}/`:\n{read_project_files(abs_dir)}\n\nFix all issues and return ONLY a valid JSON object mapping filenames to complete updated file contents."
+            prepare_branch(pr.head.ref, from_main=False)
+
+            # 1. moves ticket to Doing and announces in #standup
+            tid = _extract_ticket_id(pr)
+            if tid:
+                move_ticket_to_column(tid, ("doing", "progress"))
+
+            ack = ask_bot(
+                DEV_BOT,
+                f"Write 1 short sentence (NO code blocks, do NOT use @ or # symbols) saying you are diving into "
+                f"the fixes for PR #{pr_number} now.",
+                use_coder=True,
+                coder_plaintext=True,
+            )
+            ack = re.sub(r"[@#]", "", ack).strip()
+            post_chat(DEV_BOT, channel_id, ack)
+
+            latest_feedback = get_latest_pr_feedback(repo, pr_number)
+            prompt = (
+                f"Latest QA report on PR #{pr_number}:\n{trigger_text}\n{latest_feedback}\n\n"
+                f"Current files in `{rel_dir}/`:\n{read_project_files(abs_dir)}\n\n"
+                f"Fix the reported issue without breaking existing passing behavior. "
+                f"Return ONLY a valid JSON object mapping filenames to complete updated file contents."
+            )
             pushed = devel_apply_code(rel_dir, pr.head.ref, prompt, f"Fix PR #{pr_number}: {trigger_text}", f"fix: resolve issues on PR #{pr_number}")
 
             if pushed:
                 tid = _extract_ticket_id(pr)
                 if tid:
                     move_ticket_to_column(tid, ("review", "qa", "testing"))
-                reply = ask_bot(DEV_BOT, f"Tell @{TESTER_BOT} you pushed fixes to PR #{pr_number}. Reply in 1-2 short sentences (NO code blocks).", include_history=False)
+                reply = ask_bot(
+                            DEV_BOT,
+                            f"Tell @{TESTER_BOT} you pushed fixes to PR #{pr_number}. Reply in 1-2 short sentences (NO code blocks).",
+                            use_coder=True,
+                            coder_plaintext=True,
+                        )
                 if f"@{TESTER_BOT}" not in reply.lower():
                     reply = f"@{TESTER_BOT} {reply}"
                 if f"#{pr_number}" not in reply:
@@ -556,12 +706,22 @@ def debug_blocking_ticket(channel_id: str, ticket_id: int):
             post_chat(DEBUGGER_BOT, channel_id, f"@founder Ticket #{ticket_id} already went through debugging once and is still blocked—leaving in **Blocking** for your review.")
             return
 
+        ack = ask_bot(
+            DEBUGGER_BOT,
+            f"Write 1 short sentence (NO code blocks, do NOT use @ or # symbols) saying you are inspecting "
+            f"the blocker logs and code for Ticket {ticket_id} now.",
+            use_coder=True,
+            coder_plaintext=True,
+        )
+        ack = re.sub(r"[@#]", "", ack).strip()
+        post_chat(DEBUGGER_BOT, channel_id, ack)
+
         comments = get_ticket_comments(ticket_id)
         slug_match = re.search(r"\[([a-z0-9\-]+)\]", title.lower())
         project_slug = slug_match.group(1) if slug_match else "custom-app"
         project_abs_dir = os.path.join(REPO_DIR, "projects", project_slug)
 
-        sync_monorepo()
+        prepare_branch("main", from_main=True)
         code_snapshot = read_project_files(project_abs_dir)
 
         diag_prompt = (
@@ -574,7 +734,7 @@ def debug_blocking_ticket(channel_id: str, ticket_id: int):
             f"Return ONLY valid JSON in this exact format:\n"
             f'{{"root_cause": "Clear explanation of the bug", "fix_instructions": ["Step 1...", "Step 2..."]}}'
         )
-        raw_diag = ask_bot(DEBUGGER_BOT, diag_prompt, use_coder=True, include_history=False)
+        raw_diag = ask_bot(DEBUGGER_BOT, diag_prompt, use_coder=True)
         try:
             parsed = extract_json(raw_diag)
             rc = parsed.get("root_cause", raw_diag)
@@ -590,61 +750,110 @@ def debug_blocking_ticket(channel_id: str, ticket_id: int):
 
         updated_desc = f"{desc}\n\n---\n### Debugger Fix Instructions (@{DEBUGGER_BOT})\n{root_cause}"
         update_ticket(ticket_id, title, updated_desc, done=False)
+        DISPATCHED_TICKETS.discard(ticket_id)
         move_ticket_to_column(ticket_id, ("to-do", "to do", "todo", "backlog"))
 
         summary = ask_bot(
             DEBUGGER_BOT,
             f"Summarize your root-cause diagnosis for Ticket #{ticket_id} in 1-2 short sentences (NO code blocks, do NOT use @ or # symbols) "
             f"and note that you left fix instructions on the ticket and moved it back to To-Do.",
-            include_history=False,
+            use_coder=True,
+            coder_plaintext=True,
         )
         summary = re.sub(r"[@#]", "", summary).strip()
         post_chat(DEBUGGER_BOT, channel_id, summary)
 
 
-def handle_admin_mention(channel_id: str, pr_number: int):
-    """Admin squashes & merges an approved PR, closes its specific Vikunja ticket, and announces it."""
-    with REPO_LOCK:
-        repo = get_repo()
-        pr = repo.get_pull(pr_number)
+def dispatch_mention(room_id: str, sender: str, msg: str):
+    low = msg.lower()
+    if "blocker alert" in low:
+        return
+    ticket_hit = re.search(r"ticket\s*#(\d+)", low)
+    pr_hit = re.search(r"pr\s*#(\d+)", low)
 
-        if pr.state != "open":
-            post_chat(ADMIN_BOT, channel_id, f"PR #{pr_number} is already `{pr.state}`—nothing to merge!")
+    if f"@{DEV_BOT}" in low and pr_hit and sender != f"@{DEV_BOT}":
+        run_in_bg(handle_developer_mention, room_id, int(pr_hit.group(1)), msg)
+    elif f"@{DEV_BOT}" in low and ticket_hit and sender != f"@{DEV_BOT}":
+        run_in_bg(start_ticket_work, room_id, int(ticket_hit.group(1)))
+    elif f"@{TESTER_BOT}" in low and pr_hit and sender != f"@{TESTER_BOT}":
+        run_in_bg(handle_tester_mention, room_id, int(pr_hit.group(1)))
+    elif f"@{ADMIN_BOT}" in low and pr_hit and sender != f"@{ADMIN_BOT}":
+        run_in_bg(handle_admin_mention, room_id, int(pr_hit.group(1)))
+    elif f"@{DEBUGGER_BOT}" in low and ticket_hit and sender != f"@{DEBUGGER_BOT}":
+        run_in_bg(debug_blocking_ticket, room_id, int(ticket_hit.group(1)))
+    elif sender == "@founder":
+        if any(tag in low for tag in ("@all", "@channel", "@here")):
+            run_in_bg(
+                lambda: post_chat(
+                    ADMIN_BOT,
+                    room_id,
+                    ask_bot(ADMIN_BOT, f"Founder addressed the whole team (@all): \"{msg}\". Reply on behalf of the team in character.", extra_context=get_live_studio_context()),
+                )
+            )
             return
+        for bot in BOT_CONFIGS:
+            if f"@{bot}" in low:
+                run_in_bg(
+                    lambda b=bot: post_chat(
+                        b,
+                        room_id,
+                        ask_bot(b, f"Founder said: \"{msg}\". Reply in character.", extra_context=get_live_studio_context()),
+                    )
+                )
+                break
 
-        project_slug = infer_project_dir_from_pr(pr).split("/")[-1]
-        ticket_id = _extract_ticket_id(pr)
-        merge_pr_and_sync_main(pr)
 
-        if ticket_id:
-            move_ticket_to_column(ticket_id, ("done", "complete"))
-            close_ticket(ticket_id)
+def handle_admin_mention(channel_id: str, pr_number: int):
+    """Admin squashes & merges an approved PR, closes its Vikunja ticket, and announces it."""
+    task_key = ("merge_pr", pr_number)
+    if not try_acquire_task(task_key):
+        return
+    try:
+        with REPO_LOCK:
+            repo = get_repo()
+            pr = repo.get_pull(pr_number)
 
-        remaining = len(get_tickets_by_stage(("to-do", "to do", "todo", "backlog")))
-        next_note = f"{remaining} ticket(s) still queued in To-Do." if remaining else "The To-Do board is now completely clear!"
-        announcement = ask_bot(
-            ADMIN_BOT,
-            f"Announce in 1-2 short sentences (NO code blocks, do NOT @mention anyone) that PR #{pr_number} for `{project_slug}` "
-            f"is squashed & merged to `main`, Ticket #{ticket_id or '?'} is Done, and {next_note}",
-            include_history=False,
-        )
-        announcement = re.sub(r"@(\w+)", r"\1", announcement)
-        post_chat(ADMIN_BOT, channel_id, announcement)
+            if pr.state != "open":
+                post_chat(ADMIN_BOT, channel_id, f"PR #{pr_number} is already `{pr.state}`—nothing to merge!")
+                return
+
+            project_slug = infer_project_dir_from_pr(pr).split("/")[-1]
+            ticket_id = _extract_ticket_id(pr)
+            merge_pr_and_sync_main(pr)
+
+            if ticket_id:
+                close_ticket(ticket_id)
+
+            remaining = len(get_tickets_by_stage(("to-do", "to do", "todo", "backlog")))
+            next_note = f"{remaining} ticket(s) still queued in To-Do." if remaining else "The To-Do board is now completely clear!"
+            announcement = ask_bot(
+                ADMIN_BOT,
+                f"Announce in 1-2 short sentences (NO code blocks, do NOT @mention anyone) that PR #{pr_number} for `{project_slug}` "
+                f"is squashed & merged to `main`, Ticket #{ticket_id or '?'} is closed, and {next_note}",
+                use_coder=True,
+                coder_plaintext=True,
+            )
+            announcement = re.sub(r"@(\w+)", r"\1", announcement)
+            post_chat(ADMIN_BOT, channel_id, announcement)
+    finally:
+        release_task(task_key)
 
 
 def start_ticket_work(channel_id: str, ticket_id: int):
-    """Developer claims a Vikunja ticket, codes it on a feature branch, opens a PR, and pings Tester."""
+    """Developer moves ticket to Doing, announces in #standup, codes PR, moves to Review, and pings Tester."""
     global CURRENT_DEV_TASK
-    with REPO_LOCK:
-        CURRENT_DEV_TASK = f"Actively writing/fixing code for Ticket #{ticket_id}"
-        try:
+    task_key = ("start_ticket", ticket_id)
+    if not try_acquire_task(task_key):
+        return
+    try:
+        with REPO_LOCK:
+            DISPATCHED_TICKETS.discard(ticket_id)
+            CURRENT_DEV_TASK = f"Actively writing code for Ticket #{ticket_id}"
             tasks = get_project_tasks()
             ticket = next((t for t in tasks if t["id"] == ticket_id), None)
             if not ticket:
                 post_chat(DEV_BOT, channel_id, f"Could not find Ticket #{ticket_id} on Vikunja.")
                 return
-
-            move_ticket_to_column(ticket_id, ("doing", "progress"))
 
             title = ticket.get("title", "")
             desc = ticket.get("description", "")
@@ -652,11 +861,24 @@ def start_ticket_work(channel_id: str, ticket_id: int):
             project_slug = slug_match.group(1) if slug_match else "custom-app"
             project_rel_dir = f"projects/{project_slug}"
             project_abs_dir = os.path.join(REPO_DIR, project_rel_dir)
-
-            repo = get_repo()
-            sync_monorepo()
             branch_name = f"feat/{project_slug}-t{ticket_id}"
-            create_feature_branch(project_rel_dir, branch_name)
+
+            # 1. @dave moves ticket to Doing and announces in #standup
+            move_ticket_to_column(ticket_id, ("doing", "progress"))
+            ack = ask_bot(
+                DEV_BOT,
+                f"Write 1 short sentence (NO code blocks, do NOT use @ or # symbols) announcing you moved "
+                f"Ticket {ticket_id} ({title}) to Doing and are starting work on branch `{branch_name}`.",
+                use_coder=True,
+                coder_plaintext=True,
+            )
+            ack = re.sub(r"[@#]", "", ack).strip()
+            post_chat(DEV_BOT, channel_id, ack)
+
+            # 2. Branch, code, and open PR
+            repo = get_repo()
+            os.makedirs(project_abs_dir, exist_ok=True)
+            prepare_branch(branch_name, from_main=True)
 
             existing_code = read_project_files(project_abs_dir)
             dev_prompt = (
@@ -684,49 +906,23 @@ def start_ticket_work(channel_id: str, ticket_id: int):
                 head=branch_name,
                 base="main",
             )
-            move_ticket_to_column(ticket_id, ("review", "qa", "testing"))
 
+            # 3. @dave moves ticket to Review and pings @trus
+            move_ticket_to_column(ticket_id, ("review", "qa", "testing"))
             handoff = ask_bot(
                 DEV_BOT,
-                f"Tell @{TESTER_BOT} in 1-2 short sentences (NO code blocks) that Ticket #{ticket_id} is in Review and PR #{pr.number} is open. Ask to run pytest.",
-                include_history=False,
+                f"Tell @{TESTER_BOT} in 1-2 short sentences (NO code blocks) that you moved Ticket #{ticket_id} to Review and opened PR #{pr.number}. Ask to run pytest.",
+                use_coder=True,
+                coder_plaintext=True,
             )
             if f"@{TESTER_BOT}" not in handoff.lower():
                 handoff = f"@{TESTER_BOT} {handoff}"
             if f"#{pr.number}" not in handoff:
                 handoff = f"{handoff} (PR #{pr.number})"
             post_chat(DEV_BOT, channel_id, handoff)
-        finally:
-            CURRENT_DEV_TASK = ""
-
-
-def dispatch_mention(room_id: str, sender: str, msg: str):
-    low = msg.lower()
-    if "blocker alert" in low:
-        return
-    ticket_hit = re.search(r"ticket\s*#(\d+)", low)
-    pr_hit = re.search(r"pr\s*#(\d+)", low)
-
-    if f"@{DEV_BOT}" in low and ticket_hit and sender != f"@{DEV_BOT}":
-        run_in_bg(start_ticket_work, room_id, int(ticket_hit.group(1)))
-    elif f"@{TESTER_BOT}" in low and pr_hit and sender != f"@{TESTER_BOT}":
-        run_in_bg(handle_tester_mention, room_id, int(pr_hit.group(1)))
-    elif f"@{ADMIN_BOT}" in low and pr_hit and sender != f"@{ADMIN_BOT}":
-        run_in_bg(handle_admin_mention, room_id, int(pr_hit.group(1)))
-    elif f"@{DEV_BOT}" in low and pr_hit and sender != f"@{DEV_BOT}":
-        run_in_bg(handle_developer_mention, room_id, int(pr_hit.group(1)), msg)
-    elif f"@{DEBUGGER_BOT}" in low and ticket_hit and sender != f"@{DEBUGGER_BOT}":
-        run_in_bg(debug_blocking_ticket, room_id, int(ticket_hit.group(1)))
-    elif sender == "@founder" and ("brainstorm" in low):
-        run_in_bg(brainstorm_sprint, room_id)
-    elif sender == "@founder":
-        if any(tag in low for tag in ("@all", "@channel", "@here")):
-            post_chat(ADMIN_BOT, room_id, ask_bot(ADMIN_BOT, f"Founder addressed the whole team (@all): \"{msg}\". Reply on behalf of the team in character.", extra_context=get_live_studio_context()))
-            return
-        for bot in BOT_CONFIGS:
-            if f"@{bot}" in low:
-                post_chat(bot, room_id, ask_bot(bot, f"Founder said: \"{msg}\". Reply in character.", extra_context=get_live_studio_context()))
-                break
+    finally:
+        CURRENT_DEV_TASK = ""
+        release_task(task_key)
 
 
 def _extract_project_slug(title: str) -> str:
@@ -734,128 +930,88 @@ def _extract_project_slug(title: str) -> str:
     return m.group(1) if m else ""
 
 
-def claim_next_card(room_id: str):
-    if REPO_LOCK.locked():
-        return
-    if get_tickets_by_stage(("doing", "progress", "review")) or list(get_repo().get_pulls(state="open")):
-        return
-
-    blocked_slugs = {
-        _extract_project_slug(t.get("title", ""))
-        for t in get_tickets_by_stage(("blocking", "blocked"))
-    } - {""}
-
-    queued = sorted(
-        [
-            t for t in get_tickets_by_stage(("to-do", "to do", "todo", "backlog"))
-            if _extract_project_slug(t.get("title", "")) not in blocked_slugs
-        ],
-        key=lambda t: t["id"],
-    )
-    if not queued:
-        return
-
-    card = queued[0]
-    move_ticket_to_column(card["id"], ("doing", "progress"))
-    post_chat(ADMIN_BOT, room_id, f"@{DEV_BOT} Ticket #{card['id']} ({card['title']}) is up next!")
-
-
 def run_real_sprint(channel_id: str, project_slug: str, pitch: str):
-    global CURRENT_DEV_TASK
+    """Admin creates tickets in To-Do and orders @dave in #standup without moving cards himself."""
     with REPO_LOCK:
-        CURRENT_DEV_TASK = f"Planning sprint `{project_slug}`"
+        ensure_repo_cloned()
+        project_rel_dir = f"projects/{project_slug}"
+        os.makedirs(os.path.join(REPO_DIR, project_rel_dir), exist_ok=True)
+
+        plan_prompt = (
+            f"The Founder pitched a new Python project '{project_slug}': \"{pitch}\"\n"
+            f"Break this into 2 small, sequential engineering tickets (Ticket 1: core logic + pytest unit tests; "
+            f"Ticket 2: CLI interface / edge cases + expanded pytest tests).\n"
+            f"Return ONLY valid JSON in this exact format:\n"
+            f'{{"tickets": [{{"title": "Short title", "spec": "Clear acceptance criteria"}}]}}'
+        )
+        raw_plan = ask_bot(ADMIN_BOT, plan_prompt, use_coder=True)
         try:
-            repo = get_repo()
-            sync_monorepo()
-            project_rel_dir = f"projects/{project_slug}"
-            project_abs_dir = os.path.join(REPO_DIR, project_rel_dir)
-            os.makedirs(project_abs_dir, exist_ok=True)
+            tickets_plan = extract_json(raw_plan).get("tickets", [])[:2]
+            if not tickets_plan:
+                raise ValueError("Empty tickets list")
+        except Exception:
+            tickets_plan = [
+                {"title": f"Core implementation for {project_slug}", "spec": f"Implement {pitch} in main.py with pytest tests in test_main.py."},
+            ]
 
-            # 1. Admin plans 2 concrete tickets from the Founder's pitch
-            plan_prompt = (
-                f"The Founder pitched a new Python project '{project_slug}': \"{pitch}\"\n"
-                f"Break this into 2 small, sequential engineering tickets (Ticket 1: core logic + pytest unit tests; "
-                f"Ticket 2: CLI interface / edge cases + expanded pytest tests).\n"
-                f"Return ONLY valid JSON in this exact format:\n"
-                f'{{"tickets": [{{"title": "Short title", "spec": "Clear acceptance criteria"}}]}}'
+        created_tickets = []
+        for idx, item in enumerate(tickets_plan, start=1):
+            t = create_ticket(
+                f"[{project_slug}] #{idx}: {item['title']}",
+                f"Project folder: `{project_rel_dir}/`\nSpec: {item['spec']}",
             )
-            raw_plan = ask_bot(ADMIN_BOT, plan_prompt, use_coder=True)
-            try:
-                tickets_plan = extract_json(raw_plan).get("tickets", [])[:2]
-                if not tickets_plan:
-                    raise ValueError("Empty tickets list")
-            except Exception:
-                tickets_plan = [
-                    {"title": f"Core implementation for {project_slug}", "spec": f"Implement {pitch} in main.py with pytest tests in test_main.py."},
-                ]
+            created_tickets.append((t, item))
 
-            created_tickets = []
-            for idx, item in enumerate(tickets_plan, start=1):
-                t = create_ticket(
-                    f"[{project_slug}] #{idx}: {item['title']}",
-                    f"Project folder: `{project_rel_dir}/`\nSpec: {item['spec']}",
-                )
-                created_tickets.append((t, item))
+        if len(created_tickets) >= 2:
+            link_blocking_ticket(created_tickets[0][0]["id"], created_tickets[1][0]["id"])
 
-            if len(created_tickets) >= 2:
-                link_blocking_ticket(created_tickets[0][0]["id"], created_tickets[1][0]["id"])
+        first_ticket, first_item = created_tickets[0]
+        DISPATCHED_TICKETS.add(first_ticket["id"])
 
-            ticket_list_str = ", ".join([f"#{t['id']} ({item['title']})" for t, item in created_tickets])
-            announcement = ask_bot(
-                ADMIN_BOT,
-                f"Announce in 1-2 short sentences (NO code blocks, do NOT @mention anyone) that sprint `{project_slug}` started in `{project_rel_dir}/`! "
-                f"You created Vikunja tickets: {ticket_list_str}, and {DEV_BOT} is starting the first ticket now.",
-                include_history=False,
-            )
-            announcement = re.sub(r"@(\w+)", r"\1", announcement)
-            post_chat(ADMIN_BOT, channel_id, announcement)
+        ticket_list_str = ", ".join([f"#{t['id']} ({item['title']})" for t, item in created_tickets])
+        announcement = ask_bot(
+            ADMIN_BOT,
+            f"Announce in 1-2 short sentences (NO code blocks, do NOT mention @{DEV_BOT} yet) that sprint `{project_slug}` started in `{project_rel_dir}/` "
+            f"with Vikunja tickets: {ticket_list_str}.",
+            use_coder=True,
+            coder_plaintext=True,
+        )
+        announcement = re.sub(r"@(\w+)", r"\1", announcement).strip()
+        post_chat(
+            ADMIN_BOT,
+            channel_id,
+            f"{announcement}\n@{DEV_BOT}, please start working on Ticket #{first_ticket['id']} (`{first_item['title']}`).",
+        )
 
-            # 2. Kick off the first ticket -> Branch -> Code+Tests -> PR -> Ping Tester
-            ticket, item = created_tickets[0]
-            CURRENT_DEV_TASK = f"Actively writing code on CPU for Ticket #{ticket['id']} ({item['title']})"
-            move_ticket_to_column(ticket["id"], ("progress", "doing"))
 
-            branch_name = f"feat/{project_slug}-t{ticket['id']}"
-            create_feature_branch(project_rel_dir, branch_name)
+def claim_next_card(room_id: str):
+    """Admin checks To-Do and orders @dave in #standup without moving cards himself."""
+    with BOARD_LOCK:
+        if REPO_LOCK.locked():
+            return
+        with TASK_LOCK:
+            if ACTIVE_TASKS:
+                return
+        if get_tickets_by_stage(("doing", "progress", "review")) or list(get_repo().get_pulls(state="open")):
+            return
 
-            existing_code = read_project_files(project_abs_dir)
-            dev_prompt = (
-                f"Implement Vikunja Ticket #{ticket['id']}: {item['title']}\n"
-                f"Spec: {item['spec']}\n"
-                f"Overall project pitch: {pitch}\n"
-                f"Existing files in `{project_rel_dir}/`:\n{existing_code}\n\n"
-                f"Rules:\n"
-                f"- Put application code in `main.py` (or clean modules) and pytest unit tests in `test_main.py`.\n"
-                f"- Keep all imports standard-library only so pytest runs cleanly.\n"
-                f"- For randomized or time-dependent functions, test properties — NEVER assert exact hardcoded random strings.\n"
-                f"- Make the content, messages, and logic genuinely witty, detailed, and rich (at least 10-15 varied items/cases, never a 4-item generic placeholder)."
-                f"- Return ONLY a valid JSON object mapping filenames to full file contents."
-            )
-            devel_apply_code(
-                project_rel_dir,
-                branch_name,
-                dev_prompt,
-                retry_hint=f"You MUST implement Ticket #{ticket['id']} ({item['title']}: {item['spec']}) in `{project_rel_dir}/`.",
-                commit_msg=f"feat({project_slug}): {item['title']}",
-            )
-            pr = create_pr(
-                repo=repo,
-                title=f"feat({project_slug}): {item['title']}",
-                body=f"Closes Vikunja Ticket #{ticket['id']}.\n\nSpec: {item['spec']}",
-                head=branch_name,
-                base="main",
-            )
-            move_ticket_to_column(ticket["id"], ("review", "qa", "testing"))
+        blocked_slugs = {
+            _extract_project_slug(t.get("title", ""))
+            for t in get_tickets_by_stage(("blocking", "blocked"))
+        } - {""}
 
-            handoff = ask_bot(
-                DEV_BOT,
-                f"Tell @{TESTER_BOT} in 1-2 short sentences (NO code blocks) that you moved Ticket #{ticket['id']} to In Review and opened PR #{pr.number} ({pr.html_url}). Ask to run pytest.",
-            )
-            if f"@{TESTER_BOT}" not in handoff.lower():
-                handoff = f"@{TESTER_BOT} {handoff}"
-            if f"#{pr.number}" not in handoff:
-                handoff = f"{handoff} (PR #{pr.number})"
-            post_chat(DEV_BOT, channel_id, handoff)
-        finally:
-            CURRENT_DEV_TASK = ""
+        queued = sorted(
+            [
+                t for t in get_tickets_by_stage(("to-do", "to do", "todo", "backlog"))
+                if t["id"] not in DISPATCHED_TICKETS
+                and _extract_project_slug(t.get("title", "")) not in blocked_slugs
+            ],
+            key=lambda t: t["id"],
+        )
+        if not queued:
+            return
+
+        card = queued[0]
+        DISPATCHED_TICKETS.add(card["id"])
+        post_chat(ADMIN_BOT, room_id, f"@{DEV_BOT}, please start working on Ticket #{card['id']} ({card['title']}).")
 

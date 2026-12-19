@@ -1,8 +1,9 @@
 import os
 import subprocess
-import httpx 
+import httpx
 from config import GITHUB_TOKEN, GITHUB_REPO, REPO_DIR
 from github import Github, Auth
+import py_compile
 import re
 
 
@@ -34,28 +35,63 @@ def get_repo():
     return gh.get_repo(GITHUB_REPO)
 
 
-def checkout_branch(branch_name: str):
-    sync_monorepo()
-    run_git(["fetch", "origin", branch_name])
-    run_git(["checkout", "-B", branch_name, f"origin/{branch_name}"])
+def write_project_files(project_abs_dir: str, files_map: dict, project_rel_dir: str):
+    for rel_path, content in files_map.items():
+        # Guard against malformed LLM keys containing newlines, quotes, colons, or >120 chars
+        if (
+            not isinstance(rel_path, str)
+            or not isinstance(content, str)
+            or len(rel_path) > 120
+            or "\n" in rel_path
+            or '"' in rel_path
+            or ":" in rel_path
+        ):
+            raise ValueError(f"Invalid filename key returned by LLM: {rel_path[:80]!r}")
+
+        # Strip accidental project_rel_dir prefix if the LLM included it
+        clean_rel = rel_path.removeprefix(f"{project_rel_dir}/").lstrip("/")
+        full_path = os.path.join(project_abs_dir, clean_rel)
+        os.makedirs(os.path.dirname(full_path), exist_ok=True)
+        with open(full_path, "w", encoding="utf-8") as f:
+            f.write(content)
 
 
-def apply_and_push_files(project_rel_dir: str, files_map: dict, branch_name: str, commit_msg: str) -> bool:
-    """Writes files, stages them, and commits/pushes if changes exist. Returns True if pushed."""
+def apply_and_push_files(project_rel_dir: str, files_map: dict, branch_name: str, commit_msg: str) -> tuple[bool, str]:
+    """Writes files, stages them, and commits/pushes if changes exist. Returns (pushed, error_reason)."""
+    if not files_map or not isinstance(files_map, dict):
+        return False, "Output was empty or not a JSON dictionary mapping filenames to file contents."
+
     project_abs_dir = os.path.join(REPO_DIR, project_rel_dir)
-    write_project_files(project_abs_dir, files_map, project_rel_dir)
+    try:
+        write_project_files(project_abs_dir, files_map, project_rel_dir)
+    except ValueError as e:
+        return False, f"{e}. Use ONLY bare filenames like 'main.py' or 'test_main.py' as JSON keys."
+
     run_git(["add", project_rel_dir])
     status = subprocess.check_output(["git", "status", "--porcelain"], cwd=REPO_DIR, text=True).strip()
     if not status:
-        return False
+        return False, "You returned identical files with zero changes."
+
     run_git(["commit", "-m", commit_msg])
     run_git(["push", "--force", "origin", branch_name])
-    return True
+    return True, ""
+
 
 
 def run_pytest(project_rel_dir: str) -> tuple[bool, str]:
     abs_dir = os.path.join(REPO_DIR, project_rel_dir)
 
+    # 1. Fast-fail syntax check (<50ms) before invoking pylint/pytest
+    for root, _, files in os.walk(abs_dir):
+        for fname in sorted(files):
+            if fname.endswith(".py"):
+                fpath = os.path.join(root, fname)
+                try:
+                    py_compile.compile(fpath, doraise=True)
+                except py_compile.PyCompileError as e:
+                    return False, f"SyntaxError in {os.path.relpath(fpath, abs_dir)}:\n{e.msg}"
+
+    # 2. Static error check
     lint = subprocess.run(
         ["pylint", "-E", "."],
         cwd=abs_dir,
@@ -68,6 +104,7 @@ def run_pytest(project_rel_dir: str) -> tuple[bool, str]:
         lint_out = (lint.stdout + "\n" + lint.stderr).strip()
         return False, f"pylint -E failed:\n{lint_out[-1200:]}"
 
+    # 3. Unit tests
     try:
         res = subprocess.run(
             ["pytest", "-v"],
@@ -88,20 +125,25 @@ def run_pytest(project_rel_dir: str) -> tuple[bool, str]:
         )
 
 
+def get_latest_pr_feedback(repo, pr_number: int) -> str:
+    """Fetches only the latest review/comment on a PR so retry prompts stay small and focused."""
+    pr = repo.get_pull(pr_number)
+    comments = list(pr.get_issue_comments())
+    if comments:
+        latest = comments[-1]
+        return f"Latest comment by {latest.user.login}:\n{latest.body[-2000:]}"
+    reviews = [r for r in pr.get_reviews() if r.body]
+    if reviews:
+        latest = reviews[-1]
+        return f"Latest review ({latest.state}) by {latest.user.login}:\n{latest.body[-2000:]}"
+    return "No written review comments found on GitHub yet."
+
+
 def merge_pr_and_sync_main(pr):
     pr.merge(merge_method="squash")
     run_git(["fetch", "origin", "main"])
     run_git(["checkout", "-B", "main", "origin/main"])
 
-
-def create_feature_branch(project_rel_dir: str, branch_name: str):
-    """Ensures project folder exists, resets to clean main, and checks out a fresh feature branch."""
-    os.makedirs(os.path.join(REPO_DIR, project_rel_dir), exist_ok=True)
-    run_git(["fetch", "origin", "main"])
-    run_git(["reset", "--hard"])
-    run_git(["clean", "-fd"])
-    run_git(["checkout", "-B", "main", "origin/main"])
-    run_git(["checkout", "-B", branch_name])
 
 
 def get_git_summary() -> str:
@@ -138,20 +180,34 @@ def infer_project_dir_from_pr(pr) -> str:
     return "projects/passgen-ng"
 
 
-def write_project_files(project_abs_dir: str, files_dict: dict, project_rel_dir: str = ""):
-    """Writes relative files safely inside project_abs_dir, stripping duplicate project path prefixes."""
-    nested_dir = os.path.join(project_abs_dir, "projects")
-    if os.path.exists(nested_dir):
-        subprocess.run(["rm", "-rf", nested_dir], check=True)
+def ensure_repo_cloned():
+    os.makedirs("/workspace", exist_ok=True)
 
-    for rel_path, content in files_dict.items():
-        safe_rel = rel_path.lstrip("/").replace("..", "")
-        if project_rel_dir and safe_rel.startswith(project_rel_dir.strip("/") + "/"):
-            safe_rel = safe_rel[len(project_rel_dir.strip("/")) + 1:]
-        full_path = os.path.join(project_abs_dir, safe_rel)
-        os.makedirs(os.path.dirname(full_path), exist_ok=True)
-        with open(full_path, "w") as f:
-            f.write(content.rstrip() + "\n")
+    clean_repo = GITHUB_REPO.replace("https://github.com", "").strip("/")
+    remote_url = f"https://x-access-token:{GITHUB_TOKEN}@github.com/{clean_repo}.git"
+
+    if not os.path.exists(f"{REPO_DIR}/.git"):
+        if os.path.exists(REPO_DIR):
+            subprocess.run(["rm", "-rf", REPO_DIR], check=True)
+        subprocess.run(["git", "clone", remote_url, REPO_DIR], check=True)
+        run_git(["config", "user.name", "Trashcom Bot"])
+        run_git(["config", "user.email", "bots@trashcom.local"])
+    else:
+        run_git(["remote", "set-url", "origin", remote_url])
+
+
+def prepare_branch(branch_name: str, from_main: bool = False):
+    """Single-pass git sync: fetches once, resets cleanly, and checks out either a new branch from main or an existing remote branch."""
+    ensure_repo_cloned()
+    run_git(["reset", "--hard"])
+    run_git(["clean", "-fd"])
+    if from_main:
+        run_git(["fetch", "origin", "main"])
+        run_git(["checkout", "-B", "main", "origin/main"])
+        run_git(["checkout", "-B", branch_name])
+    else:
+        run_git(["fetch", "origin", branch_name])
+        run_git(["checkout", "-B", branch_name, f"origin/{branch_name}"])
 
 
 def read_project_files(project_abs_dir: str) -> str:
@@ -173,23 +229,4 @@ def run_git(args: list, cwd: str = REPO_DIR):
     except subprocess.CalledProcessError as e:
         print(f"[git error] {' '.join(args)}:\n{e.stderr}")
         raise
-
-
-def sync_monorepo():
-    os.makedirs("/workspace", exist_ok=True)
-    clean_repo = GITHUB_REPO.replace("https://github.com", "").strip("/")
-    host = "github.com"
-    remote_url = f"https://x-access-token:{GITHUB_TOKEN}@{host}/{clean_repo}.git"
-    if not os.path.exists(f"{REPO_DIR}/.git"):
-        if os.path.exists(REPO_DIR):
-            subprocess.run(["rm", "-rf", REPO_DIR], check=True)
-        subprocess.run(["git", "clone", remote_url, REPO_DIR], check=True)
-        run_git(["config", "user.name", "Trashcom Bot"])
-        run_git(["config", "user.email", "bots@trashcom.local"])
-    else:
-        run_git(["remote", "set-url", "origin", remote_url])
-        run_git(["fetch", "origin", "main"])
-        run_git(["reset", "--hard"])
-        run_git(["clean", "-fd"])
-        run_git(["checkout", "-B", "main", "origin/main"])
 
