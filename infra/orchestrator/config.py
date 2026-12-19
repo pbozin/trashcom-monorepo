@@ -33,7 +33,17 @@ VIKUNJA_PROJECT_ID = STATE["vikunja"]["project_id"]
 BOT_TOKENS = STATE["tokens"]
 CHANNELS = STATE["channels"]
 
-PERSONAS = {name: cfg["system_prompt"].strip() for name, cfg in BOT_CONFIGS.items()}
+SYSTEM_CHAT = {
+    name: (cfg.get("system_chat") or cfg.get("system_prompt") or "").strip()
+    for name, cfg in BOT_CONFIGS.items()
+}
+
+SYSTEM_CODER = {
+    name: (cfg.get("system_coder") or cfg.get("system_prompt") or "").strip()
+    for name, cfg in BOT_CONFIGS.items()
+}
+
+PERSONAS = SYSTEM_CHAT
 
 def get_bot_by_role(role: str, default: str | None = None) -> str | None:
     """Finds whichever bot username holds the given role, or returns default."""

@@ -19,7 +19,8 @@ from config import (
     GITHUB_TOKEN,
     GITHUB_REPO,
     REPO_DIR,
-    PERSONAS,
+    SYSTEM_CHAT,
+    SYSTEM_CODER,
     BOT_CONFIGS,
     shared_history,
     dm_histories,
@@ -238,6 +239,8 @@ def ask_bot(
 
     target_url = CODER_OLLAMA_URL if use_coder else OLLAMA_URL
     target_model = CODER_MODEL if use_coder else MODEL
+    is_coding_task = (use_coder or code_only) and not coder_plaintext
+    system_prompt = SYSTEM_CODER[bot_name] if is_coding_task else SYSTEM_CHAT[bot_name]
     bot_cfg = BOT_CONFIGS.get(bot_name, {})
     temp = (
         bot_cfg.get("coder_temperature", 0.2)
@@ -247,22 +250,17 @@ def ask_bot(
 
     payload = {
         "model": target_model,
-        "system": PERSONAS[bot_name],
+        "system": system_prompt,
         "prompt": prompt,
         "stream": False,
         "think": False,
         "keep_alive": -1,
         "options": {
             "temperature": float(temp),
-            "num_thread": 5,
         },
     }
-
     if use_coder and not coder_plaintext:
         payload["format"] = "json"
-        #payload["options"].update({
-        #    "num_thread": 5,
-        #})
 
     r = httpx.post(f"{target_url}/api/generate", json=payload, timeout=3600.0)
     r.raise_for_status()
