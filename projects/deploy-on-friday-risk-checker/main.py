@@ -16,7 +16,11 @@ def calculate_risk_score(date, meetings):
     """
     is_friday = date.weekday() == 4
 
-    # Validate meetings: if any is None or empty string, skip it instead of raising
+    # Validate meetings: if any is None or empty string, raise ValueError
+    if any(m is None or m == '' for m in meetings):
+        raise ValueError("Invalid meeting time: meeting cannot be None or empty string.")
+
+    # Proceed with valid meetings
     valid_meetings = [m for m in meetings if m is not None and m != '']
     has_valid_meetings = len(valid_meetings) > 0
 
@@ -26,6 +30,7 @@ def calculate_risk_score(date, meetings):
         return 3
     else:
         return 0
+
 
 def main():
     import argparse
