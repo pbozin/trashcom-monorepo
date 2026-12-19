@@ -14,9 +14,3 @@ def calculate_risk_score(today: datetime.date, meetings: list) -> int:
     
     # If meeting scheduled, risk is high
     return 8
-
-# Example usage (for testing)
-if __name__ == "__main__":
-    today = datetime.date.today()
-    meetings = []  # Example: empty list means no meeting
-    print(f"Risk score for {today}: {calculate_risk_score(today, meetings)}")
