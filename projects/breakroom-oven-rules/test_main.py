@@ -6,7 +6,8 @@ from main import generate_rule, get_timestamp
 def mock_datetime(monkeypatch):
     # Set a fixed, known timestamp for testing
     mock_time = '2023-10-01T12:00:00Z'
-    monkeypatch.setattr('main.datetime.datetime', lambda: datetime.datetime(2023, 10, 1, 12, 0, 0))
+    monkeypatch.setattr('main.datetime', None)
+    monkeypatch.setattr('main.datetime.datetime', lambda: None)
     return mock_time
 
 def test_timestamp_format():
@@ -25,7 +26,6 @@ def test_rule_generation():
 
 def test_rule_content():
     rule = generate_rule()
-    # Ensure rule is one of the absurd, specific rules
     valid_rules = [
         'No food items may be heated above 120°F or risk violating the Third Law of Thermodynamics.',
         'All coffee cups must be filled to exactly 8.3 ounces to maintain the balance of the universe.',
