@@ -14,14 +14,13 @@ def get_expected_output(args):
     else:
         return None
 
-@pytest.mark.parametrize("args, expected_output", [
+@ pytest.mark.parametrize("args, expected_output", [
     (['--verbose'], 'I just needed a break from the void of productivity, so I made up a reason to justify this sprint.'),
     (['--quiet'], 'This sprint was justified by the fact that I didn't know what else to do, so I invented a purpose.'),
     ([''], 'This sprint was justified by the fact that I didn't know what else to do, so I invented a purpose.'),
     (['--verbose', '--quiet'], 'ERROR: Cannot use both --verbose and --quiet.'),
     (['--help'], 'show this help message and exit'),
 ])
-
 def test_valid_inputs(args, expected_output):
     with patch('sys.stdout', new=pytest.capture_stdout()):
         with patch('sys.exit', return_value=None):
