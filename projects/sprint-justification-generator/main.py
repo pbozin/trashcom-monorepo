@@ -24,7 +24,7 @@ def generate_justification():
     randomly selected and absurdly over-explained.
     """
     selected = random.sample(BUZZWORDS, 3)
-    sentence = f"To ensure optimal {selected[0]} across our {selected[1]} matrix, we must temporarily suspend sprint execution to facilitate {selected[2]} in the realm of unquantifiable market dynamics. This strategic maneuver embodies a profound commitment to {random.choice(BUZZWORDS)} while simultaneously redefining the boundaries of {random.choice(BUZZWORDS)} through the lens of {random.choice(BUZZTWORDS)}.")
+    sentence = f"To ensure optimal {selected[0]} across our {selected[1]} matrix, we must temporarily suspend sprint execution to facilitate {selected[2]} in the realm of unquantifiable market dynamics. This strategic maneuver embodies a profound commitment to {random.choice(BUZZWORDS)} while simultaneously redefining the boundaries of {random.choice(BUZZWORDS)} through the lens of {random.choice(BUZZWORDS)}."
     return sentence
 
 if __name__ == "__main__":
