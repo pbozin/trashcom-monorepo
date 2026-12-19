@@ -411,11 +411,14 @@ def handle_dm_message(bot_name: str, dm_channel_id: str, standup_channel_id: str
 
 
 def _extract_ticket_id(pr) -> int | None:
-    """Extracts Vikunja Ticket #ID from PR body ('Closes Vikunja Ticket #12') or branch name."""
-    match = re.search(r"Ticket\s*#(\d+)", pr.body or "", re.IGNORECASE)
+    """Extracts Vikunja Ticket #ID from PR body, title, or branch name."""
+    if isinstance(pr, int):
+        return None
+    text = f"{pr.body or ''}\n{pr.title or ''}"
+    match = re.search(r"Ticket\s*#(\d+)", text, re.IGNORECASE)
     if match:
         return int(match.group(1))
-    branch_match = re.search(r"-t(\d+)$", pr.head.ref)
+    branch_match = re.search(r"-t(\d+)\b", pr.head.ref)
     return int(branch_match.group(1)) if branch_match else None
 
 
@@ -451,7 +454,7 @@ def resolve_pr_from_review(channel_id: str, pr_number: int):
             # 2. Check out PR branch and have Developer push the review fix
 
             # move ticket to Doing and announces in #standup
-            ticket_id = _extract_ticket_id(pr_number)
+            ticket_id = _extract_ticket_id(pr)
             if ticket_id:
                 move_ticket_to_column(ticket_id, ("doing", "progress"))
 
@@ -549,42 +552,37 @@ def handle_tester_mention(channel_id: str, pr_number: int):
                     f"**QA PASSED** on PR #{pr_number} (Ticket #{ticket_id or '?'}, attempt {attempt}/3).\n```text\n{test_output[-1000:]}\n```",
                 )
 
-                signoff = ask_bot(
+                quip = ask_bot(
                     TESTER_BOT,
-                    f"All pytest tests PASSED on attempt {attempt}/3 for PR #{pr_number}! "
-                    f"Write 1 short sentence addressed directly to @{ADMIN_BOT} (do NOT mention @{DEV_BOT} or @{TESTER_BOT}) "
-                    f"saying you moved Ticket #{ticket_id or '?'} to Done and asking to merge PR #{pr_number}.",
+                    f"All pytest tests PASSED on attempt {attempt}/3! "
+                    f"Write 1 short witty remark (NO code blocks, do NOT use @ or # symbols).",
                     use_coder=True,
                     coder_plaintext=True,
                 )
-                signoff = re.sub(rf"@({re.escape(DEV_BOT)}|{re.escape(TESTER_BOT)})\b", r"\1", signoff, flags=re.IGNORECASE)
-                if f"@{ADMIN_BOT}" not in signoff.lower():
-                    signoff = f"@{ADMIN_BOT} {signoff}"
-                if f"#{pr_number}" not in signoff:
-                    signoff = f"{signoff} (PR #{pr_number})"
+                quip = re.sub(r"[@#]", "", quip).strip()
+                t_str = f"Ticket #{ticket_id}" if ticket_id else "the ticket"
+                signoff = f"@{ADMIN_BOT} {quip} Moved {t_str} to Done—ready to merge PR #{pr_number}."
                 post_chat(TESTER_BOT, channel_id, signoff)
                 return
 
             if attempt < 3:
                 if ticket_id:
                     move_ticket_to_column(ticket_id, ("to-do", "to do", "todo", "backlog"))
-                summary = ask_bot(
+
+                reason = ask_bot(
                     TESTER_BOT,
-                    f"Pytest FAILED (attempt {attempt}/3) on PR #{pr_number}:\n{test_output[-1500:]}\n"
-                    f"Summarize the exact failure in 1-2 sentences (NO code blocks), note you moved Ticket #{ticket_id or '?'} back to To-Do, "
-                    f"and tag @{DEV_BOT} to fix PR #{pr_number}.",
+                    f"Pytest FAILED:\n{test_output[-1500:]}\n"
+                    f"Summarize the exact failure in 1 short sentence (NO code blocks, do NOT use @ or # symbols, do NOT mention ticket or PR numbers).",
                     use_coder=True,
                     coder_plaintext=True,
                 )
-                if f"@{DEV_BOT}" not in summary.lower():
-                    summary = f"@{DEV_BOT} {summary}"
-                if f"#{pr_number}" not in summary:
-                    summary = f"{summary} (PR #{pr_number})"
+                reason = re.sub(r"[@#]", "", reason).strip()
+                t_str = f"Ticket #{ticket_id}" if ticket_id else "the ticket"
+                summary = f"@{DEV_BOT} {reason} Moved {t_str} back to To-Do—please fix PR #{pr_number}."
 
                 note = f"### QA Failure (Attempt {attempt}/3 by @{TESTER_BOT})\n{summary}\n\n```text\n{test_output[-1800:]}\n```"
                 post_pr_and_ticket_note(pr, ticket_id, note)
                 post_chat(TESTER_BOT, reviews_ch, f"**PR #{pr_number}** — {note}")
-                # Keep #standup clean: only the short handoff message
                 post_chat(TESTER_BOT, channel_id, summary)
             else:
                 pr_attempts.pop(pr_number, None)
@@ -891,13 +889,22 @@ def start_ticket_work(channel_id: str, ticket_id: int):
                 f"- Make the content, messages, and logic genuinely witty, detailed, and rich (at least 10-15 varied items/cases, never a 4-item generic placeholder).\n"
                 f"- Return ONLY a valid JSON object mapping filenames to full file contents."
             )
-            devel_apply_code(
+            pushed = devel_apply_code(
                 project_rel_dir,
                 branch_name,
                 dev_prompt,
                 retry_hint=f"You MUST implement Ticket #{ticket_id} ({title}) in `{project_rel_dir}/`.",
                 commit_msg=f"feat({project_slug}): {title}",
             )
+
+            if not pushed:
+                move_ticket_to_column(ticket_id, ("blocking", "blocked"))
+                post_chat(
+                    ADMIN_BOT,
+                    channel_id,
+                    f"@founder Blocker alert: {DEV_BOT} failed to generate valid files for Ticket #{ticket_id}—moved to **Blocking**.",
+                )
+                return
 
             pr = create_pr(
                 repo=repo,

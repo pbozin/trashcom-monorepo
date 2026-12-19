@@ -18,9 +18,16 @@ def sanitize_github_mentions(text: str) -> str:
 
 
 def create_pr(repo, title: str, body: str, head: str, base: str = "main"):
+    clean_body = sanitize_github_mentions(body)
+    owner = repo.owner.login
+    existing = list(repo.get_pulls(state="open", head=f"{owner}:{head}", base=base))
+    if existing:
+        pr = existing[0]
+        pr.edit(title=title, body=clean_body)
+        return pr
     return repo.create_pull(
         title=title,
-        body=sanitize_github_mentions(body),
+        body=clean_body,
         head=head,
         base=base,
     )
@@ -114,7 +121,13 @@ def run_pytest(project_rel_dir: str) -> tuple[bool, str]:
             text=True,
             timeout=60,
         )
-        return res.returncode == 0, res.stdout + res.stderr
+        combined = res.stdout + res.stderr
+        if res.returncode == 5:
+            return False, (
+                "pytest collected 0 tests (exit code 5). You MUST create `test_main.py` "
+                f"with `def test_...():` functions.\n{combined}"
+            )
+        return res.returncode == 0, combined
     except subprocess.TimeoutExpired as e:
         out = (e.stdout or b"").decode(errors="replace") if isinstance(e.stdout, bytes) else (e.stdout or "")
         err = (e.stderr or b"").decode(errors="replace") if isinstance(e.stderr, bytes) else (e.stderr or "")

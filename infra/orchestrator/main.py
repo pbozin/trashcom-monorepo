@@ -57,10 +57,11 @@ def main():
                 last_ts_by_channel[standup_id] = max(last_ts_by_channel.get(standup_id, start_ts), post["create_at"])
                 text = post["message"].strip()
                 sender = uid_to_bot.get(post["user_id"], "@founder")
-                add_history(sender, text)
 
-                if sender == "@founder" and handle_founder_command(standup_id, text):
-                    continue
+                if sender == "@founder":
+                    add_history(sender, text)
+                    if handle_founder_command(standup_id, text):
+                        continue
                 dispatch_mention(standup_id, sender, text)
 
             # 2. Refresh DM channel list every 30s, then poll each DM channel with its own cursor
