@@ -1,7 +1,6 @@
 import pytest
 from main import calculate_risk
 
-
 def test_valid_inputs():
     """
     Test valid inputs: team_size=3, incident_history=1, coffee_consumption=2
