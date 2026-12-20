@@ -1,37 +1,31 @@
-## 🚨 Panic Auditor: Core Logic Implementation
+# panic-auditor
 
-A lightweight compliance auditor that detects violations of hydration and desk protocol from team chat logs.
+## Overview
 
-### 🎯 Purpose
-Identify when team members fail to follow hydration or desk item protocols—such as leaving coffee on desks or forgetting to drink water—by scanning chat logs.
+`panic-auditor` is a lightweight compliance tool that scans chat logs for signs of hydration or desk protocol violations. When it detects mentions of water, coffee, bottles, cups, or spilled items — or anything related to desk items — it flags a **Level 5 Incident** with a blame tag: *"Team Lead: Water Hydration Protocol Violation"*. It's built for teams that take hydration seriously… or at least, seriously enough to panic.
 
-### 🔍 How It Works
-- Scans each chat log for keywords related to hydration (e.g., water, bottle, cup) or desk items (e.g., coffee, report).
-- If any keyword is found, it flags a 'Level 5 Incident' with blame assigned to the Team Lead.
-- Case-insensitive matching ensures all variations (e.g., 'WATER', 'water bottle') are caught.
+## How It Works
 
-### ✅ Acceptance Criteria
-- Input: List of chat logs → Output: List of formatted incidents (or empty list if none).
-- Keywords: water, bottle, cup, spilled, coffee, desk, report.
-- All incident messages are identical: 'Level 5 Incident: Team Lead: Water Hydration Protocol Violation'.
+1. The tool processes each chat log entry.
+2. It checks for keywords like *water*, *bottle*, *cup*, *spilled*, *coffee*, *desk*, or *report* (case-insensitive).
+3. If any keyword is found, it triggers a Level 5 Incident.
+4. Each log entry can generate at most one incident — no double-blaming, just one team lead to blame.
 
-### 📚 Example Cases
-| Input | Output |
-|------|--------|
-| ['forgot to drink water'] | ['Level 5 Incident: Team Lead: Water Hydration Protocol Violation'] |
-| ['left coffee on desk'] | ['Level 5 Incident: Team Lead: Water Hydration Protocol Violation'] |
-| ['meeting notes', 'good morning'] | [] |
-| ['left coffee on desk', 'forgot to drink water'] | [incident, incident] |
-| ['coffee spilled on report', 'water bottle was full'] | [incident, incident] |
+It’s not about real compliance. It’s about *panic*. And that’s what makes it fun.
 
-### 🛠️ Technical Details
-- Uses standard Python libraries (no external dependencies).
-- All logic is in `main.py`.
-- Unit tests in `test_main.py` cover edge cases, case sensitivity, and keyword coverage.
+## Usage Example
 
-### 🚀 Next Steps
-- Add integration with chat platforms (e.g., Slack, Teams).
-- Expand incident types (e.g., 'Desk Clutter', 'Hydration Gap').
-- Add severity levels and auto-reminders.
+python
+logs = [
+    "forgot to drink water",
+    "left coffee on desk",
+    "meeting notes"
+]
 
-> *Panic Auditor is not a substitute for real leadership. But it does make Team Leads look very, very guilty.*
+incidents = detect_compliance_incidents(logs)
+print(incidents)
+# Output:
+# [
+#   "Level 5 Incident: Team Lead: Water Hydration Protocol Violation",
+#   "Level 5 Incident: Team Lead: Water Hydration Protocol Violation"
+# ]
