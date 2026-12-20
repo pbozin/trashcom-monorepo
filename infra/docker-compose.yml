@@ -14,8 +14,8 @@ services:
       test: ["CMD-SHELL", "pg_isready -U studio -d mattermost"]
       interval: 5s
       timeout: 5s
-      retries: 30 
-      start_period: 30s
+      retries: 40 
+      start_period: 20s
 
   mattermost:
     image: mattermost/mattermost-team-edition:latest
@@ -23,8 +23,8 @@ services:
       test: ["CMD", "mmctl", "--local", "system", "status"]
       interval: 5s
       timeout: 5s
-      retries: 30
-      start_period: 60s
+      retries: 40
+      start_period: 20s
     restart: unless-stopped
     depends_on:
       postgres:
@@ -68,7 +68,7 @@ services:
     environment:
       VIKUNJA_SERVICE_PUBLICURL: http://localhost:3456
       VIKUNJA_DATABASE_TYPE: sqlite
-      VIKUNJA_DATABASE_PATH: /db/vikunja.db?_journal_mode=WAL&_busy_timeout=5000
+      VIKUNJA_DATABASE_PATH: /db/vikunja.db
     volumes:
       - vikunja_db:/db
       - vikunja_files:/app/vikunja/files
