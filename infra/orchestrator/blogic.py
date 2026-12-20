@@ -96,6 +96,7 @@ BANTER_TOPICS = [
     "Make an overly optimistic corporate buzzword remark about team velocity and synergy.",
     "Joke about legacy technical debt or a suspiciously flaky unit test.",
     "Comment on how warm the server room is getting during sprint crunch.",
+    "Tell a comical story in 2-3 sentences, or a witty philosophical joke.",
 ]
 
 
@@ -165,7 +166,7 @@ def watercooler_banter(channel_id: str):
         b1,
         f"You are {b1}. Say something brief to {b2} in #standup (do NOT address yourself). "
         f"Topic: {topic} (1 short and witty, sentence, NO code blocks, do NOT use @ or # symbols).",
-        extra_context=get_live_studio_context(),
+        extra_context="",
         include_history=False,
     )
 
@@ -176,7 +177,7 @@ def watercooler_banter(channel_id: str):
         b2,
         f"{b1} just said in #standup: \"{msg1}\". Reply briefly in character "
         f"(1 short and witty sentence, NO code blocks, do NOT use @ or # symbols).",
-        extra_context=get_live_studio_context(),
+        extra_context="",
         include_history=False
     )
     msg2 = re.sub(r"[@#]", "", msg2).strip()

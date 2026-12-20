@@ -1,13 +1,14 @@
 import httpx
 from config import VIKUNJA_URL, VIKUNJA_TOKEN, VIKUNJA_PROJECT_ID
 
+CLIENT = httpx.Client(timeout=10.0)
 
 def vk_headers():
     return {"Authorization": f"Bearer {VIKUNJA_TOKEN}", "Content-Type": "application/json"}
 
 
 def create_ticket(title: str, description: str) -> dict:
-    r = httpx.put(
+    r = CLIENT.put(
         f"{VIKUNJA_URL}/api/v1/projects/{VIKUNJA_PROJECT_ID}/tasks",
         headers=vk_headers(),
         json={"title": title, "description": description},
@@ -17,7 +18,7 @@ def create_ticket(title: str, description: str) -> dict:
 
 
 def close_ticket(task_id: int):
-    httpx.post(
+    CLIENT.post(
         f"{VIKUNJA_URL}/api/v1/tasks/{task_id}",
         headers=vk_headers(),
         json={"done": True},
@@ -26,7 +27,7 @@ def close_ticket(task_id: int):
 
 def get_project_tasks() -> list[dict]:
     """Returns all tasks belonging to VIKUNJA_PROJECT_ID."""
-    r = httpx.get(
+    r = CLIENT.get(
         f"{VIKUNJA_URL}/api/v1/tasks",
         headers=vk_headers(),
         timeout=5.0,
@@ -72,11 +73,11 @@ def get_board_summary() -> str:
 
 
 def kanban_buckets(proj_id: int) -> tuple[int | None, list[dict]]:
-    proj = httpx.get(f"{VIKUNJA_URL}/api/v2/projects/{proj_id}", headers=vk_headers(), timeout=5.0).json()
+    proj = CLIENT.get(f"{VIKUNJA_URL}/api/v2/projects/{proj_id}", headers=vk_headers(), timeout=5.0).json()
     view = next((v for v in proj.get("views", []) if v.get("view_kind") == "kanban"), None)
     if not view:
         return None, []
-    raw = httpx.get(
+    raw = CLIENT.get(
         f"{VIKUNJA_URL}/api/v2/projects/{proj_id}/views/{view['id']}/buckets",
         headers=vk_headers(),
         timeout=5.0,
@@ -89,7 +90,7 @@ def get_tickets_by_stage(keywords: tuple) -> list[dict]:
     view_id, _ = kanban_buckets(VIKUNJA_PROJECT_ID)
     if not view_id:
         return []
-    r = httpx.get(
+    r = CLIENT.get(
         f"{VIKUNJA_URL}/api/v1/projects/{VIKUNJA_PROJECT_ID}/views/{view_id}/tasks",
         headers=vk_headers(),
         timeout=5.0,
@@ -109,7 +110,7 @@ def get_tickets_by_stage(keywords: tuple) -> list[dict]:
 
 def add_ticket_comment(task_id: int, comment_text: str):
     """Posts a diagnostic or debugging comment onto a Vikunja ticket."""
-    httpx.put(
+    CLIENT.put(
         f"{VIKUNJA_URL}/api/v1/tasks/{task_id}/comments",
         headers=vk_headers(),
         json={"comment": comment_text},
@@ -119,7 +120,7 @@ def add_ticket_comment(task_id: int, comment_text: str):
 
 def get_ticket_comments(task_id: int) -> str:
     """Fetches all comments on a Vikunja ticket formatted for an LLM debugger."""
-    r = httpx.get(
+    r = CLIENT.get(
         f"{VIKUNJA_URL}/api/v1/tasks/{task_id}/comments",
         headers=vk_headers(),
         timeout=15.0,
@@ -139,7 +140,7 @@ def ensure_bucket(title: str = "Blocking"):
         return
     done_bucket = next((b for b in buckets if isinstance(b, dict) and "done" in b.get("title", "").lower()), None)
     pos = (done_bucket["position"] + 100) if done_bucket and done_bucket.get("position") else 9999
-    httpx.post(
+    CLIENT.post(
         f"{VIKUNJA_URL}/api/v2/projects/{VIKUNJA_PROJECT_ID}/views/{view_id}/buckets",
         headers=vk_headers(),
         json={"title": title, "position": pos},
@@ -149,7 +150,7 @@ def ensure_bucket(title: str = "Blocking"):
 
 def update_ticket(task_id: int, title: str, description: str, done: bool = False):
     """Updates a Vikunja ticket's title, description, and done status."""
-    httpx.post(
+    CLIENT.post(
         f"{VIKUNJA_URL}/api/v1/tasks/{task_id}",
         headers=vk_headers(),
         json={"title": title, "description": description, "done": done},
@@ -159,7 +160,7 @@ def update_ticket(task_id: int, title: str, description: str, done: bool = False
 
 def link_blocking_ticket(blocker_task_id: int, blocked_task_id: int):
     """Marks blocked_task_id as blocked by blocker_task_id in Vikunja."""
-    httpx.put(
+    CLIENT.put(
         f"{VIKUNJA_URL}/api/v1/tasks/{blocked_task_id}/relations",
         headers=vk_headers(),
         json={"other_task_id": blocker_task_id, "relation_kind": "blocked"},
@@ -184,7 +185,7 @@ def move_ticket_to_column(task_id: int, column_keywords: tuple = ("progress", "d
         print(f"[vikunja] No bucket matched {column_keywords} in {[b.get('title') for b in buckets if isinstance(b, dict)]}")
         return
 
-    r_move = httpx.post(
+    r_move = CLIENT.post(
         f"{VIKUNJA_URL}/api/v1/projects/{VIKUNJA_PROJECT_ID}/views/{view_id}/buckets/{target['id']}/tasks",
         headers=vk_headers(),
         json={"task_id": task_id},

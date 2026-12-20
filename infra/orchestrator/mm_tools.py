@@ -10,6 +10,9 @@ from config import (
 )
 
 
+CLIENT = httpx.Client(timeout=10.0)
+
+
 def mm_headers(bot_name: str):
     return {"Authorization": f"Bearer {BOT_TOKENS[bot_name]}"}
 
@@ -18,7 +21,7 @@ def wait_for_services():
     for name, url in [("Mattermost", f"{MM_URL}/api/v4/system/ping"), ("Vikunja", f"{VIKUNJA_URL}/api/v1/info")]:
         while True:
             try:
-                if httpx.get(url, timeout=3.0).status_code == 200:
+                if CLIENT.get(url, timeout=3.0).status_code == 200:
                     print(f"{name} is ready!")
                     break
             except Exception:
@@ -31,7 +34,7 @@ def get_channel_id(slug: str = "standup") -> str:
 
 
 def post_chat(bot_name: str, channel_id: str, message: str, is_dm: bool = False):
-    httpx.post(
+    CLIENT.post(
         f"{MM_URL}/api/v4/posts",
         headers=mm_headers(bot_name),
         json={"channel_id": channel_id, "message": message},
@@ -48,7 +51,7 @@ def get_bot_user_map() -> dict:
     """Returns dynamic mapping of {bot_username: mattermost_user_id}."""
     mapping = {}
     for name in BOT_TOKENS:
-        r = httpx.get(f"{MM_URL}/api/v4/users/me", headers=mm_headers(name))
+        r = CLIENT.get(f"{MM_URL}/api/v4/users/me", headers=mm_headers(name))
         r.raise_for_status()
         mapping[name] = r.json()["id"]
     return mapping
@@ -61,7 +64,7 @@ def get_new_posts(
     after_ts: int,
     allow_bot_mentions: bool = False,
 ) -> list:
-    r = httpx.get(
+    r = CLIENT.get(
         f"{MM_URL}/api/v4/channels/{channel_id}/posts",
         headers=mm_headers(bot_name),
         params={"per_page": 10},
@@ -83,7 +86,7 @@ def get_new_posts(
 
 def get_dm_channels_for_bot(bot_name: str, bot_user_id: str) -> list:
     """Discovers all Direct Message (type == 'D') channel IDs for a given bot."""
-    r = httpx.get(f"{MM_URL}/api/v4/users/{bot_user_id}/channels", headers=mm_headers(bot_name))
+    r = CLIENT.get(f"{MM_URL}/api/v4/users/{bot_user_id}/channels", headers=mm_headers(bot_name))
     if r.status_code != 200:
         return []
     return [ch["id"] for ch in r.json() if ch.get("type") == "D"]
@@ -91,7 +94,7 @@ def get_dm_channels_for_bot(bot_name: str, bot_user_id: str) -> list:
 
 def open_bot_to_bot_dm(sender: str, recipient: str, bot_map: dict) -> str:
     """Creates/fetches a real Mattermost Direct Message channel between two bots."""
-    r = httpx.post(
+    r = CLIENT.post(
         f"{MM_URL}/api/v4/channels/direct",
         headers=mm_headers(sender),
         json=[bot_map[sender], bot_map[recipient]],

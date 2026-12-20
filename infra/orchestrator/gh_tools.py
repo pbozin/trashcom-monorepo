@@ -1,6 +1,5 @@
 import os
 import subprocess
-import httpx
 from config import GITHUB_TOKEN, GITHUB_REPO, REPO_DIR
 from github import Github, Auth
 import py_compile
