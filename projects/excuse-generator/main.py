@@ -30,4 +30,5 @@ def generate_excuse(reason: str) -> str:
     
     return f'{timestamp}\n{template}\nSincerely, A Member of the Operations Team.'
 
-if __name__
+if __name__ == '__main__':
+    pass
