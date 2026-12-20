@@ -12,7 +12,7 @@ def generate_incident_report(input_text: str) -> dict:
     # Parse input to extract time if present
     time_match = None
     for part in input_text.split():
-        if part.lower() in ['at', 'on', 'on', 'during', 'when']:
+        if part.lower() in ['at', 'on', 'during', 'when']:
             time_part = input_text.split(part.lower(), 1)[1].strip()
             if time_part and time_part.isdigit():
                 time_match = time_part
@@ -32,7 +32,7 @@ def generate_incident_report(input_text: str) -> dict:
             if time_str.isdigit():
                 hour = int(time_str)
                 if hour >= 12:
-                    hour = hour - 0
+                    hour = hour - 12
                 else:
                     hour = hour
                 initial_time = datetime.datetime.now().replace(hour=hour, minute=0, second=0)
@@ -58,7 +58,11 @@ def generate_incident_report(input_text: str) -> dict:
     cascade = []
     current_time = initial_time
     for i, event in enumerate(events):
-        delay_minutes = [10, 60, 1440][i]  # 10 min, 1 hour, 2 days
+        # Safe index access: ensure list has at least 4 elements
+        if i < 4:
+            delay_minutes = [10, 60, 1440][i]  # 10 min, 1 hour, 2 days
+        else:
+            delay_minutes = 1440  # Default to 2 days if beyond index
         current_time += datetime.timedelta(minutes=delay_minutes)
         cascade.append({
             'level': i + 1,

@@ -1,7 +1,6 @@
 import pytest
 from main import generate_incident_report
 
-
 def test_coffee_spilled_input():
     result = generate_incident_report('coffee spilled')
     assert result['incident_report']['initial_input'] == 'coffee spilled'
