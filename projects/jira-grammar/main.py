@@ -1,7 +1,6 @@
 import re
 import math
 
-
 def calculate_jira_compliance_score(text: str) -> float:
     """
     Calculate Jira Compliance score (0-100) based on:
@@ -43,7 +42,6 @@ def calculate_jira_compliance_score(text: str) -> float:
     score = 100.0 - (0.5 * action_verb_count + 0.3 * passive_voice_count + 0.2 * vague_term_count)
     return max(0.0, min(100.0, score))
 
-
 def rewrite_with_enterprise_jargon(text: str) -> str:
     """
     Rewrite paragraph using enterprise jargon:
@@ -69,9 +67,8 @@ def rewrite_with_enterprise_jargon(text: str) -> str:
             rewritten_sentences.append(new_sentence)
         else:
             if 'in alignment with' not in sentence.lower() and 'as a result' not in sentence.lower():
-                new_sentence = re.sub(r'\b(\w+)(\s+)(\w+)',
-                                     lambda m: f"in alignment with {m.group(1)} {m.group(2)}{m.group(3)}",
-                                     sentence)
+                # Insert 'in alignment with' at the beginning of the sentence
+                new_sentence = re.sub(r'^\s*([^\s]+)', lambda m: f"in alignment with {m.group(1)}", sentence)
                 rewritten_sentences.append(new_sentence)
             else:
                 rewritten_sentences.append(sentence)
@@ -79,7 +76,6 @@ def rewrite_with_enterprise_jargon(text: str) -> str:
     result = ' '.join(rewritten_sentences)
     result = re.sub(r'[.!?]+$', '', result)
     return result.strip()
-
 
 def calculate_sprint_velocity(word_count: int, sentence_count: int) -> float:
     """
@@ -90,7 +86,6 @@ def calculate_sprint_velocity(word_count: int, sentence_count: int) -> float:
     if word_count <= 0 or sentence_count <= 0:
         return 0.0
     return (word_count / 100.0) * (sentence_count / 5.0)
-
 
 def process_paragraph(text: str) -> dict:
     """
