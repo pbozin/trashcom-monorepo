@@ -15,7 +15,7 @@ def calculate_risk_score(team_size, incident_history, coffee_consumption):
       overwork and burnout — thus, a small positive multiplier.
     
     Risk Formula:
-    risk_score = (team_size * 0.5) + (incident_history * 2) + (coffee_consumption * .3)
+    risk_score = (team_size * 0.5) + (incident_history * 2) + (coffee_consumption * 0.3)
     The score is capped at 10.0 to prevent absurdly high values.
     Final output is rounded to the nearest integer.
     """

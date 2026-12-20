@@ -1,7 +1,6 @@
 import pytest
 from main import calculate_risk_score
 
-
 def test_valid_inputs():
     """
     Test valid inputs with expected outputs.
@@ -40,24 +39,23 @@ def test_invalid_inputs():
     """
     Test invalid inputs to ensure proper ValueError is raised.
     """
-    with pytest.raises(ValueError, match="Team size must be an integer greater than or equal to 1."):
+    with pytest.raises(ValueError, match="Team size must be an integer greater than or equal to 1."): 
         calculate_risk_score(0, 0, 0)
 
-    with pytest.raises(ValueError, match="Incident history must be a non-negative integer."):
+    with pytest.raises(ValueError, match="Incident history must be a non-negative integer."): 
         calculate_risk_score(2, -1, 0)
 
-    with pytest.raises(ValueError, match="Coffee consumption must be a non-negative integer."):
+    with pytest.raises(ValueError, match="Coffee consumption must be a non-negative integer."): 
         calculate_risk_score(3, 0, -5)
 
-    with pytest.raises(ValueError, match="Team size must be an integer greater than or equal to 1."):
+    with pytest.raises(ValueError, match="Team size must be an integer greater than or equal to 1."): 
         calculate_risk_score(-1, 0, 0)
 
-    with pytest.raises(ValueError, match="Team size must be an integer greater than or equal to 1."):
+    with pytest.raises(ValueError, match="Team size must be an integer greater than or equal to 1."): 
         calculate_risk_score(1, 0, 'abc')
 
-    with pytest.raises(ValueError, match="Incident history must be a non-negative integer."):
+    with pytest.raises(ValueError, match="Incident history must be a non-negative integer."): 
         calculate_risk_score(2, 3.5, 0)
-
 
 def test_capping_logic():
     """
@@ -70,7 +68,6 @@ def test_capping_logic():
     # Should still cap at 10.0
     result = calculate_risk_score(15, 8, 15)
     assert result == 'DEPLOYMENT RISK: 10/10 — THE UNIVERSE IS SENDING A WARNING SIGN'
-
 
 def test_rounding_behavior():
     """
@@ -88,20 +85,18 @@ def test_rounding_behavior():
     result = calculate_risk_score(10, 4, 10)
     assert result == 'DEPLOYMENT RISK: 10/10 — THE UNIVERSE IS SENDING A WARNING SIGN'
 
-
 def test_type_consistency():
     """
     Test that non-integer inputs raise ValueError.
     """
-    with pytest.raises(ValueError, match="Team size must be an integer greater than or equal to 1."):
+    with pytest.raises(ValueError, match="Team size must be an integer greater than or equal to 1."): 
         calculate_risk_score(1, 0, 0.5)
 
-    with pytest.raises(ValueError, match="Incident history must be a non-negative integer."):
+    with pytest.raises(ValueError, match="Incident history must be a non-negative integer."): 
         calculate_risk_score(2, '5', 0)
 
-    with pytest.raises(ValueError, match="Coffee consumption must be a non-negative integer."):
+    with pytest.raises(ValueError, match="Coffee consumption must be a non-negative integer."): 
         calculate_risk_score(3, 0, 1.7)
-
 
 if __name__ == "__main__":
     pytest.main([__file__])
