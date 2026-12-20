@@ -10,9 +10,9 @@ def validate_breakroom_bounds(input_str: str) -> str:
     3. Zero appliances are valid — a breakroom can be empty, but only if it's a day of rest.
 
     Example inputs:
-    - 'toasters: 3, kettles: 2' → 'VALID' (odd, even → violates parity → INVALID)
+    - 'toasters: 3, kettles: 2' → 'INVALID - odd counts violate parity protocol'
     - 'toasters: 4, kettles: 3' → 'INVALID - odd counts violate parity protocol'
-    - 'toasters: 5, kettles: 1' → 'INVALID' (total > 5)
+    - 'toasters: 5, kettles: 1' → 'INVALID - total appliance count exceeds 5'
     - 'toasters: 2, kettles: 2' → 'VALID'
     - 'toasters: 0, kettles: 0' → 'VALID'
 

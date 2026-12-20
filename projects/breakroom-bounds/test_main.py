@@ -1,6 +1,25 @@
 import pytest
 from main import validate_breakroom_bounds
 
+def test_validate_breakroom_bounds(input_str, expected):
+    """
+    Comprehensive test suite for breakroom appliance validation.
+
+    Each test case is a real-world scenario:
+    - Case 1: Toaster count odd (3), kettle count even (2) → violates parity protocol → INVALID
+    - Case 2: Toaster count even (4), kettle count odd (3) → violates parity protocol → INVALID
+    - Case 3: Total appliances (5+1=6) exceeds 5 → INVALID
+    - Case 4: Both even (2,2) → VALID
+    - Case 5: Zero appliances → VALID (a breakroom at rest)
+    - Case 6: Malformed input (missing structure) → INVALID
+    - Case 7: Negative counts → INVALID (breakrooms don't have negative appliances)
+    - Case 8: Non-integer values → INVALID (appliance counts must be whole numbers)
+
+    This test suite ensures the system is robust, witty, and grounded in real breakroom logic.
+    """
+    result = validate_breakroom_bounds(input_str)
+    assert result == expected, f"Mismatch: input='{input_str}', got='{result}', expected='{expected}'"
+
 # Test cases with detailed descriptions
 @pytest.mark.parametrize("input_str,expected", [
     ("toasters: 3, kettles: 2", "INVALID - odd counts violate parity protocol"),
