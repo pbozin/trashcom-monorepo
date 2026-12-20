@@ -82,10 +82,9 @@ def main():
 if __name__ == "__main__":
     main()
 
-if __name__ == "__main__":
-    # Example of direct usage
-    print(\n"\n=== DIRECT USAGE EXAMPLE ===\n")
-    print(calculate_risk('high', 3, 4))
-    print(calculate_risk('low', 1, 1))
-    print(calculate_risk('medium', 2, 2))
-    print(calculate_risk('medium', 1, 0))  # Should raise ValueError
+# Example of direct usage
+print(\n"\n=== DIRECT USAGE EXAMPLE ===\n")
+print(calculate_risk('high', 3, 4))
+print(calculate_risk('low', 1, 1))
+print(calculate_risk('medium', 2, 2))
+print(calculate_risk('medium', 1, 0))  # Should raise ValueError
