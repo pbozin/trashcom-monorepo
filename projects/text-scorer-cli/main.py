@@ -1,7 +1,6 @@
 import re
 import sys
 
-
 def compute_productivity_index(text: str) -> float:
     """
     Compute the Productivity Index based on:
@@ -34,14 +33,13 @@ def compute_productivity_index(text: str) -> float:
     punctuation_density = punctuation_count / len(sentence_contents) if len(sentence_contents) > 0 else 0
 
     # Compute capitalization frequency
-    capitalization_count = sum(s.count(c) for s in sentence_contents for c in 'ABCDEFGHIJKLMNOPQRSTUVWXYZ')
+    capitalization_count = sum(s.count(c) for c in 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') for s in sentence_contents)
     capitalization_frequency = capitalization_count / len(sentence_contents) if len(sentence_contents) > 0 else 0
 
     # Score formula: (100 - 0.5×avg_sentence_length) + (2×punctuation_density) - (1×capitalization_frequency)
     score = (100 - 0.5 * avg_sentence_length) + (2 * punctuation_density) - (1 * capitalization_frequency)
     
     return min(max(score, 0.0), 100.0)
-
 
 def rewrite_text(sentences: list[str]) -> str:
     """
@@ -75,7 +73,6 @@ def rewrite_text(sentences: list[str]) -> str:
     
     # Join with newlines
     return ' '.join(rewritten_sentences) if rewritten_sentences else "This is done."
-
 
 def main():
     """
