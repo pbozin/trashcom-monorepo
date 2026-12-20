@@ -306,25 +306,40 @@ def brainstorm_sprint(channel_id: str, auto_idle: bool = False):
     projects_root = os.path.join(REPO_DIR, "projects")
     existing = sorted(os.listdir(projects_root)) if os.path.exists(projects_root) else []
 
-    THEMES = [
-        "passive-aggressive office politics",
+    DOMAINS = [
+        "passive-aggressive Slack/email etiquette",
         "over-engineered developer productivity metrics",
-        "suspiciously strict breakroom appliance rules",
-        "fake enterprise agile buzzword generators",
-        "catastrophic Friday deployment risk calculators",
-        "bureaucratic excuse & delay automation",
+        "suspiciously strict breakroom appliance quotas",
+        "enterprise agile ceremony & Jira theater",
+        "on-call incident panic & blame routing",
+        "pointless microservice & cloud cost justification",
+        "unrealistic product manager scope creep",
+        "code review nitpicking & bikeshedding",
+        "legacy monolith archaeology & tech debt",
+        "open-office noise & calendar tetris",
     ]
-    seed_theme = random.choice(THEMES)
+    MECHANICS = [
+        "a text analyzer / linter that scores input text and rewrites it",
+        "a deterministic risk/severity calculator with sarcastic tier verdicts",
+        "a rule-engine validator that rejects valid inputs on absurd technicalities",
+        "a randomized translator that converts plain English into corporate/technical jargon",
+        "a simulator that models cascading delays from small inputs",
+        "a compliance auditor that flags minor habits as severe policy violations",
+    ]
+    seed_domain = random.choice(DOMAINS)
+    seed_mechanic = random.choice(MECHANICS)
+
     idea_prompt = (
-        f"Existing projects in `projects/`: {existing}\n"
-        f"Invent ONE brand-new, small, self-contained Python CLI project (not in the existing list) "
-        f"that fits a humorous corporate dev shop (e.g., excuse generator, meeting-time-waster calculator, "
-        f"standup buzzword bingo, passive-aggressive email linter, or deploy-on-friday risk checker).\n"
-        f"Theme inspiration: {seed_theme}\n"
-        f"Return ONLY valid JSON in this exact format:\n"
-        f'{{"slug": "kebab-case-name", "pitch": "A few clear sentences describing what main.py should do"}}'
+        f"Existing projects in `projects/` (DO NOT reuse any of these names or concepts): {existing}\n"
+        f"Invent ONE completely original, small, self-contained Python CLI utility (standard library only).\n"
+        f"- Satirical domain: {seed_domain}\n"
+        f"- Tool mechanic: {seed_mechanic}\n"
+        f"Do NOT invent an excuse generator, meeting-time calculator, standup generator, or Friday deploy checker.\n"
+        f"Make the slug specific and punchy (2-4 words in kebab-case).\n"
+        f'Return ONLY valid JSON: {{"slug": "kebab-case-name", "pitch": "2-3 concrete sentences describing inputs, deterministic rules, and CLI output."}}'
     )
     raw = ask_bot(ADMIN_BOT, idea_prompt, use_coder=True, include_history=False)
+
     try:
         data = extract_json(raw)
         slug = re.sub(r"[^a-z0-9\-]", "", data.get("slug", "").lower().strip())
@@ -834,7 +849,7 @@ def dispatch_mention(room_id: str, sender: str, msg: str):
 
 
 def handle_admin_mention(channel_id: str, pr_number: int):
-    """Admin squashes & merges an approved PR, closes its Vikunja ticket, and announces it."""
+    """Admin generates README.md on the verified branch, squashes & merges the PR, and closes its ticket."""
     task_key = ("merge_pr", pr_number)
     if not try_acquire_task(task_key):
         return
@@ -847,8 +862,32 @@ def handle_admin_mention(channel_id: str, pr_number: int):
                 post_chat(ADMIN_BOT, channel_id, f"PR #{pr_number} is already `{pr.state}`—nothing to merge!")
                 return
 
-            project_slug = infer_project_dir_from_pr(pr).split("/")[-1]
+            project_rel_dir = infer_project_dir_from_pr(pr)
+            project_slug = project_rel_dir.split("/")[-1]
+            project_abs_dir = os.path.join(REPO_DIR, project_rel_dir)
             ticket_id = _extract_ticket_id(pr)
+
+            # Generate/update README.md from the passing implementation before merging
+            prepare_branch(pr.head.ref, from_main=False)
+            code_snapshot = read_project_files(project_abs_dir)
+            readme_prompt = (
+                f"Write a concise, witty `README.md` (max 50 lines) for `{project_slug}` based on the verified implementation below.\n"
+                f"Include sections: Overview, How It Works, and Usage Example.\n"
+                f"Code in `{project_rel_dir}/`:\n{code_snapshot}\n\n"
+                f'Return ONLY valid JSON: {{"README.md": "# ..."}}'
+            )
+            try:
+                readme_files = extract_json(ask_bot(DEV_BOT, readme_prompt, use_coder=True))
+                if isinstance(readme_files, dict) and "README.md" in readme_files:
+                    apply_and_push_files(
+                        project_rel_dir,
+                        {"README.md": readme_files["README.md"]},
+                        pr.head.ref,
+                        f"docs({project_slug}): update README for PR #{pr_number}",
+                    )
+            except Exception as e:
+                print(f"[docs] Skipping README generation on PR #{pr_number}: {e}")
+
             merge_pr_and_sync_main(pr)
 
             if ticket_id:
@@ -859,7 +898,7 @@ def handle_admin_mention(channel_id: str, pr_number: int):
             announcement = ask_bot(
                 ADMIN_BOT,
                 f"Announce in 1-2 short sentences (NO code blocks, do NOT @mention anyone) that PR #{pr_number} for `{project_slug}` "
-                f"is squashed & merged to `main`, Ticket #{ticket_id or '?'} is closed, and {next_note}",
+                f"is squashed & merged to `main` (with updated README.md), Ticket #{ticket_id or '?'} is closed, and {next_note}",
                 use_coder=True,
                 coder_plaintext=True,
             )
@@ -978,11 +1017,12 @@ def run_real_sprint(channel_id: str, project_slug: str, pitch: str):
 
         plan_prompt = (
             f"The Founder pitched a new Python project '{project_slug}': \"{pitch}\"\n"
-            f"Break this into 2 small, sequential engineering tickets (Ticket 1: core logic + pytest unit tests; "
-            f"Ticket 2: CLI interface / edge cases + expanded pytest tests).\n"
-            f"Return ONLY valid JSON in this exact format:\n"
-            f'{{"tickets": [{{"title": "Short title", "spec": "Clear acceptance criteria"}}]}}'
+            f"Break this into 2 small, sequential engineering tickets (Ticket 1: core logic in main.py + pytest unit tests in test_main.py; "
+            f"Ticket 2: CLI interface / edge cases in main.py + expanded pytest tests in test_main.py). "
+            f"Do NOT include README or documentation tasks—docs are generated automatically after QA passes.\n"
+            f'Return ONLY valid JSON: {{"tickets": [{{"title": "Short title", "spec": "Clear acceptance criteria"}}]}}'
         )
+
         raw_plan = ask_bot(ADMIN_BOT, plan_prompt, use_coder=True)
         try:
             tickets_plan = extract_json(raw_plan).get("tickets", [])[:2]

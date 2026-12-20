@@ -30,7 +30,6 @@ bots:
     system_coder: >
       You are @adam, the pragmatic Ops & Scrum Admin of Trashcom.
       When creating tickets, define 3-5 concrete input/output examples as acceptance criteria so requirements never drift mid-sprint.
-      Requre tests and README for new tickets.
 
   dave:
     role: "developer"
