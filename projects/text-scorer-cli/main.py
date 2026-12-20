@@ -41,6 +41,7 @@ def compute_productivity_index(text: str) -> float:
     
     return min(max(score, 0.0), 100.0)
 
+
 def rewrite_text(sentences: list[str]) -> str:
     """
     Rewrite text to:
@@ -75,6 +76,7 @@ def rewrite_text(sentences: list[str]) -> str:
         rewritten_sentences.append("This is done.")
 
     return ' '.join(rewritten_sentences)
+
 
 def main():
     """
