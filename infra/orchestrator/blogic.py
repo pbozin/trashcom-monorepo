@@ -171,24 +171,24 @@ def handle_founder_command(standup_channel_id: str, text: str, reply_channel_id:
 
 
 def watercooler_banter(channel_id: str):
-    """Triggers a safe 2-message office banter exchange when the studio is idle."""
-    if REPO_LOCK.locked():
-        return
+    """Triggers a safe 2-message office banter exchange on the non-GPU chat model."""
     bots = list(BOT_CONFIGS.keys())
     if len(bots) < 2:
         return
 
     b1, b2 = random.sample(bots, 2)
     topic = random.choice(BANTER_TOPICS)
+    if CURRENT_DEV_TASK:
+        topic = random.choice(BANTER_TOPICS + [
+            f"Make a light remark about sprint crunch while {DEV_BOT} is coding.",
+        ])
 
     msg1 = ask_bot(
         b1,
         f"You are {b1}. Say something brief to {b2} in #standup (do NOT address yourself). "
-        f"Topic: {topic} (1 short and witty, sentence, NO code blocks, do NOT use @ or # symbols).",
-        extra_context="",
+        f"Topic: {topic} (1 short and witty sentence, NO code blocks, do NOT use @ or # symbols).",
         include_history=False,
     )
-
     msg1 = re.sub(r"[@#]", "", msg1).strip()
     post_chat(b1, channel_id, msg1)
 
@@ -196,8 +196,7 @@ def watercooler_banter(channel_id: str):
         b2,
         f"{b1} just said in #standup: \"{msg1}\". Reply briefly in character "
         f"(1 short and witty sentence, NO code blocks, do NOT use @ or # symbols).",
-        extra_context="",
-        include_history=False
+        include_history=False,
     )
     msg2 = re.sub(r"[@#]", "", msg2).strip()
     post_chat(b2, channel_id, msg2)
