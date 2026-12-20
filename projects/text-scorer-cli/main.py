@@ -55,10 +55,10 @@ def rewrite_text(sentences: list, score: int) -> str:
     for i, sentence in enumerate(sentences):
         if i >= 3:
             break
-        # Remove redundant words (e.g., 'very', 'a lot', 'many')
+        # Remove redundant words (e.g., 'very', 'a lot', 'many', 'quite', 'so', 'extremely')
         cleaned = re.sub(r'\b(very|a lot|many|quite|so|extremely)\b', '', sentence, flags=re.IGNORECASE)
         # Trim excess
-        cleaned = re.sub(r'\b(\s+|\s+and\s+|\s+but\s+|\s+or\s+)', ' ', cleaned)
+        cleaned = re.sub(r'\b(\s+|\s+and\s+|\s+but\s+|\s+or\s+)\b', ' ', cleaned)
         cleaned = re.sub(r'\s+', ' ', cleaned).strip()
         if cleaned:
             rewritten_sentences.append(cleaned)
