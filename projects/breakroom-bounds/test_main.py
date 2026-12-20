@@ -20,7 +20,6 @@ def test_validate_breakroom_bounds(input_str, expected):
     result = validate_breakroom_bounds(input_str)
     assert result == expected, f"Mismatch: input='{input_str}', got='{result}', expected='{expected}'"
 
-# Test cases with detailed descriptions
 @pytest.mark.parametrize("input_str,expected", [
     ("toasters: 3, kettles: 2", "INVALID - odd counts violate parity protocol"),
     ("toasters: 4, kettles: 3", "INVALID - odd counts violate parity protocol"),
