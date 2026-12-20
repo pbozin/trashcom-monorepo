@@ -3,6 +3,7 @@ import subprocess
 from config import GITHUB_TOKEN, GITHUB_REPO, REPO_DIR
 from github import Github, Auth
 import py_compile
+import ast
 import re
 
 
@@ -83,6 +84,38 @@ def apply_and_push_files(project_rel_dir: str, files_map: dict, branch_name: str
     return True, ""
 
 
+def _trim_python_source(src: str, max_lines: int = 180) -> str:
+    """Keeps source concise and drops duplicate/excess trailing functions if a file ballooned."""
+    lines = src.splitlines()
+    if len(lines) <= max_lines:
+        return src
+
+    try:
+        tree = ast.parse(src)
+        kept_chunks = []
+        seen_names = set()
+        total_lines = 0
+        last_end = 0
+
+        for node in tree.body:
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                if node.name in seen_names:
+                    continue
+                seen_names.add(node.name)
+
+            chunk = "\n".join(lines[node.lineno - 1 : node.end_lineno])
+            chunk_len = (node.end_lineno - node.lineno + 1)
+            if total_lines + chunk_len > max_lines and kept_chunks:
+                kept_chunks.append(f"# ... [truncated {len(lines) - last_end} excess lines] ...")
+                break
+            kept_chunks.append(chunk)
+            total_lines += chunk_len
+            last_end = node.end_lineno
+
+        return "\n\n".join(kept_chunks)
+    except SyntaxError:
+        return "\n".join(lines[:max_lines]) + f"\n# ... [truncated {len(lines) - max_lines} lines] ..."
+
 
 def run_pytest(project_rel_dir: str) -> tuple[bool, str]:
     abs_dir = os.path.join(REPO_DIR, project_rel_dir)
@@ -96,6 +129,18 @@ def run_pytest(project_rel_dir: str) -> tuple[bool, str]:
                     py_compile.compile(fpath, doraise=True)
                 except py_compile.PyCompileError as e:
                     return False, f"SyntaxError in {os.path.relpath(fpath, abs_dir)}:\n{e.msg}"
+
+                with open(fpath, "r", encoding="utf-8") as f:
+                    src = f.read()
+                if len(src.splitlines()) > 250:
+                    return False, f"{os.path.relpath(fpath, abs_dir)} is too long ({len(src.splitlines())} lines)—keep files concise (<250 lines) without repetitive tests."
+                tree = ast.parse(src, filename=fname)
+                seen_funcs = set()
+                for node in tree.body:
+                    if isinstance(node, ast.FunctionDef):
+                        if node.name in seen_funcs:
+                            return False, f"Duplicate function `{node.name}` in {os.path.relpath(fpath, abs_dir)}—remove repeated definitions."
+                        seen_funcs.add(node.name)
 
     # 2. Static error check
     lint = subprocess.run(
@@ -231,16 +276,21 @@ def prepare_branch(branch_name: str, from_main: bool = False):
         run_git(["checkout", "-B", branch_name, f"origin/{branch_name}"])
 
 
-def read_project_files(project_abs_dir: str) -> str:
-    """Reads all .py files in the project folder so Dave & Trus have full code context."""
+def read_project_files(project_abs_dir: str, include_docs: bool = False) -> str:
+    """Reads .py files (and optionally README.md) in the project folder, trimmed at AST/line boundaries."""
     chunks = []
     for root, _, files in os.walk(project_abs_dir):
         for fname in sorted(files):
+            rel = os.path.relpath(os.path.join(root, fname), project_abs_dir)
             if fname.endswith(".py"):
-                fpath = os.path.join(root, fname)
-                rel = os.path.relpath(fpath, project_abs_dir)
-                with open(fpath, "r") as f:
-                    chunks.append(f"--- FILE: {rel} ---\n{f.read()}")
+                with open(os.path.join(root, fname), "r", encoding="utf-8") as f:
+                    content = f.read()
+                budget = 140 if fname.startswith("test_") else 220
+                chunks.append(f"--- FILE: {rel} ---\n{_trim_python_source(content, max_lines=budget)}")
+            elif include_docs and fname.lower() == "readme.md":
+                with open(os.path.join(root, fname), "r", encoding="utf-8") as f:
+                    doc_lines = f.read().splitlines()[:80]
+                chunks.append(f"--- FILE: {rel} ---\n" + "\n".join(doc_lines))
     return "\n\n".join(chunks) if chunks else "(No Python files yet)"
 
 

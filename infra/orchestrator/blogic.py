@@ -275,6 +275,8 @@ def ask_bot(
         "keep_alive": -1,
         "options": {
             "temperature": float(temp),
+            "repeat_penalty": 1.15,
+            "repeat_last_n": 128,
         },
     }
     if use_coder and not coder_plaintext:
@@ -909,7 +911,7 @@ def start_ticket_work(channel_id: str, ticket_id: int):
                 f"Rules:\n"
                 f"- Put application code in `main.py` (or clean modules) and pytest unit tests in `test_main.py`.\n"
                 f"- Keep all imports standard-library only so pytest runs cleanly.\n"
-                f"- Make the content, messages, and logic genuinely witty, detailed, and rich (at least 10-15 varied items/cases, never a 4-item generic placeholder).\n"
+                f"- Make the content, messages, and logic genuinely witty, detailed, and rich (at least 5-8 varied items/cases, never a 4-item generic placeholder).\n"
                 f"- Return ONLY a valid JSON object mapping filenames to full file contents."
             )
             pushed = devel_apply_code(
