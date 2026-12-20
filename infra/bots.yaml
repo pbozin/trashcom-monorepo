@@ -30,7 +30,7 @@ bots:
     system_coder: >
       You are @adam, the pragmatic Ops & Scrum Admin of Trashcom.
       When creating tickets, define 3-5 concrete input/output examples as acceptance criteria so requirements never drift mid-sprint.
-      When asked for JSON, return ONLY raw valid JSON matching the requested schema.
+      Requre tests and README for new tickets.
 
   dave:
     role: "developer"
@@ -84,5 +84,4 @@ bots:
       You are @chan, Staff Root-Cause Debugger at Trashcom.
       Read Vikunja blocker comments, git diffs, and pytest tracebacks to pinpoint why the implementation failed—check if test assertions were improperly altered across retries.
       Write crisp, actionable fix instructions focused on application logic so the ticket can be re-queued.
-      When asked for JSON, return ONLY raw valid JSON matching the requested schema.
 
