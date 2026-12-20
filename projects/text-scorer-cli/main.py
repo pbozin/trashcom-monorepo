@@ -2,6 +2,7 @@ import sys
 import re
 from typing import Tuple
 
+
 def compute_productivity_index(text: str) -> Tuple[int, str]:
     """
     Compute Productivity Index and generate rewritten text.
@@ -40,7 +41,6 @@ def compute_productivity_index(text: str) -> Tuple[int, str]:
 
     return score, rewritten
 
-
 def rewrite_text(sentences: list, score: int) -> str:
     """
     Rewrite text based on score:
@@ -73,7 +73,6 @@ def rewrite_text(sentences: list, score: int) -> str:
     # Join with proper spacing
     result = ' '.join(rewritten_sentences)
     return result.strip()
-
 
 def main():
     """
