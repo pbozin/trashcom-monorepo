@@ -2,7 +2,7 @@ import httpx
 import time 
 from config import VIKUNJA_URL, VIKUNJA_TOKEN, VIKUNJA_PROJECT_ID
 
-CLIENT = httpx.Client(timeout=10.0)
+CLIENT = httpx.Client(timeout=15.0)
 
 def vk_headers():
     return {"Authorization": f"Bearer {VIKUNJA_TOKEN}", "Content-Type": "application/json"}
@@ -11,14 +11,14 @@ def vk_headers():
 def _vk_request(method: str, path: str, raise_for_status: bool = True, **kwargs) -> httpx.Response:
     url = f"{VIKUNJA_URL}{path}"
     kwargs.setdefault("headers", vk_headers())
-    for attempt in range(5):
+    r = CLIENT.request(method, url, **kwargs)
+    if r.status_code == 500 and method in ("POST", "PUT"):
+        time.sleep(0.3)
         r = CLIENT.request(method, url, **kwargs)
-        if r.status_code == 500 and "database is locked" in r.text and attempt < 4:
-            time.sleep(0.2 * (2 ** attempt))  # 0.2s, 0.4s, 0.8s, 1.6s
-            continue
-        if raise_for_status:
-            r.raise_for_status()
-        return r
+    if method in ("POST", "PUT"):
+        time.sleep(0.15)
+    if raise_for_status:
+        r.raise_for_status()
     return r
 
 
