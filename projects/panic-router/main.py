@@ -59,8 +59,9 @@ def generate_incident_report(input_text: str) -> dict:
     current_time = initial_time
     for i, event in enumerate(events):
         # Safe index access: ensure list has at least 4 elements
-        if i < 4:
-            delay_minutes = [10, 60, 1440][i]  # 10 min, 1 hour, 2 days
+        delay_minutes = [10, 60, 1440]
+        if i < len(delay_minutes):
+            delay_minutes = delay_minutes[i]
         else:
             delay_minutes = 1440  # Default to 2 days if beyond index
         current_time += datetime.timedelta(minutes=delay_minutes)
