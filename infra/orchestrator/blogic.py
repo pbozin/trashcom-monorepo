@@ -42,6 +42,7 @@ from vk_tools import (
     close_tickets_for_project,
 )
 from gh_tools import (
+    get_latest_qa_feedback,
     apply_and_push_files,
     get_pr_feedback,
     get_git_summary,
@@ -98,6 +99,22 @@ BANTER_TOPICS = [
     "Comment on how warm the server room is getting during sprint crunch.",
     "Tell a comical story in 2-3 sentences, or a witty philosophical joke.",
 ]
+
+
+def build_ticket_context(ticket_id: int | None) -> str:
+    """Returns ONLY the target ticket's spec and latest @chan debugger instructions (if any)."""
+    if not ticket_id:
+        return ""
+    ticket = next((t for t in get_project_tasks() if t["id"] == ticket_id), None)
+    if not ticket:
+        return ""
+    desc = ticket.get("description", "")
+    # If @chan debugged this ticket, keep the original spec + ONLY the latest Debugger Fix Instructions block
+    if "### Debugger Fix Instructions" in desc:
+        base_spec, *diag_blocks = desc.split("### Debugger Fix Instructions")
+        latest_diag = "### Debugger Fix Instructions" + diag_blocks[-1]
+        desc = f"{base_spec.strip()}\n\n{latest_diag.strip()}"
+    return f"Vikunja Ticket #{ticket_id}: {ticket.get('title', '')}\n{desc}"
 
 
 def handle_founder_command(standup_channel_id: str, text: str, reply_channel_id: str | None = None, responder_bot: str = ADMIN_BOT) -> bool:
@@ -622,7 +639,7 @@ def handle_developer_mention(channel_id: str, pr_number: int, trigger_text: str)
             abs_dir = os.path.join(REPO_DIR, rel_dir)
             prepare_branch(pr.head.ref, from_main=False)
 
-            # 1. moves ticket to Doing and announces in #standup
+            # 1. Move ticket to Doing and announce in #standup
             tid = _extract_ticket_id(pr)
             if tid:
                 move_ticket_to_column(tid, ("doing", "progress"))
@@ -637,14 +654,22 @@ def handle_developer_mention(channel_id: str, pr_number: int, trigger_text: str)
             ack = re.sub(r"[@#]", "", ack).strip()
             post_chat(DEV_BOT, channel_id, ack)
 
-            latest_feedback = get_latest_pr_feedback(repo, pr_number)
+            ticket_ctx = build_ticket_context(tid)
+            qa_feedback = get_latest_qa_feedback(repo, pr_number) or trigger_text
             prompt = (
-                f"Latest QA report on PR #{pr_number}:\n{trigger_text}\n{latest_feedback}\n\n"
+                f"{ticket_ctx}\n\n"
+                f"Latest QA report on PR #{pr_number}:\n{qa_feedback}\n\n"
                 f"Current files in `{rel_dir}/`:\n{read_project_files(abs_dir)}\n\n"
-                f"Fix the reported issue without breaking existing passing behavior. "
-                f"Return ONLY a valid JSON object mapping filenames to complete updated file contents."
+                f"Fix the reported issue while preserving passing tests and acceptance criteria. "
+                f'Return ONLY valid JSON: {{"main.py": "...", "test_main.py": "..."}}'
             )
-            pushed = devel_apply_code(rel_dir, pr.head.ref, prompt, f"Fix PR #{pr_number}: {trigger_text}", f"fix: resolve issues on PR #{pr_number}")
+            pushed = devel_apply_code(
+                rel_dir,
+                pr.head.ref,
+                prompt,
+                f"Fix PR #{pr_number}: {qa_feedback[:500]}",
+                f"fix: resolve issues on PR #{pr_number}",
+            )
 
             if pushed:
                 tid = _extract_ticket_id(pr)
@@ -714,17 +739,23 @@ def debug_blocking_ticket(channel_id: str, ticket_id: int):
         post_chat(DEBUGGER_BOT, channel_id, ack)
 
         comments = get_ticket_comments(ticket_id)
+        latest_comment = comments.split("\n\n---\n")[-1] if comments else "(No comments yet)"
         slug_match = re.search(r"\[([a-z0-9\-]+)\]", title.lower())
         project_slug = slug_match.group(1) if slug_match else "custom-app"
         project_abs_dir = os.path.join(REPO_DIR, "projects", project_slug)
 
-        prepare_branch("main", from_main=True)
+        pr_ref = re.search(r"PR\s*#(\d+)", latest_comment)
+        pr_obj = get_repo().get_pull(int(pr_ref.group(1))) if pr_ref else None
+        if pr_obj:
+            prepare_branch(pr_obj.head.ref, from_main=False)
+        else:
+            prepare_branch("main", from_main=True)
         code_snapshot = read_project_files(project_abs_dir)
 
         diag_prompt = (
             f"Analyze blocked Vikunja Ticket #{ticket_id}: {title}\n"
             f"Original Spec:\n{desc}\n\n"
-            f"Blocker & Test Comments:\n{comments or '(No comments yet)'}\n\n"
+            f"Blocker & Test Comments:\n{latest_comment or '(No comments yet)'}\n\n"
             f"Current files on `main` in `projects/{project_slug}/`:\n{code_snapshot}\n\n"
             f"Identify the exact root cause of why the previous PR failed `pylint -E` / `pytest` or failed to produce changes, "
             f"and provide concrete, step-by-step fix instructions for {DEV_BOT}.\n"

@@ -137,6 +137,16 @@ def run_pytest(project_rel_dir: str) -> tuple[bool, str]:
         )
 
 
+def get_latest_qa_feedback(repo, pr_number: int) -> str:
+    """Returns only the most recent QA Failure report on the PR."""
+    pr = repo.get_pull(pr_number)
+    for c in reversed(list(pr.get_issue_comments())):
+        if "### QA Failure" in (c.body or "") or "### QA / Dev Blocker" in (c.body or ""):
+            return c.body[-2000:]
+    comments = list(pr.get_issue_comments())
+    return comments[-1].body[-2000:] if comments else ""
+
+
 def get_latest_pr_feedback(repo, pr_number: int) -> str:
     """Fetches only the latest review/comment on a PR so retry prompts stay small and focused."""
     pr = repo.get_pull(pr_number)
@@ -155,7 +165,6 @@ def merge_pr_and_sync_main(pr):
     pr.merge(merge_method="squash")
     run_git(["fetch", "origin", "main"])
     run_git(["checkout", "-B", "main", "origin/main"])
-
 
 
 def get_git_summary() -> str:
