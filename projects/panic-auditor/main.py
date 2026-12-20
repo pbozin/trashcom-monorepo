@@ -6,7 +6,7 @@ def detect_compliance_incidents(chat_logs):
 
     Each incident is tagged as 'Level 5 Incident' with a blame tag:
     'Team Lead: Water Hydration Protocol Violation'
-    Triggers if log contains keywords related to hydration (e.g., water, bottle, cup, spilled) or desk items (e.g., coffee, report, desk).
+    Triggers if log contains keywords related to hydration (e.g., water, bottle, cup, spilled) or desk items (e.g., coffee, desk).
     
     Case-insensitive matching is applied.
     """
