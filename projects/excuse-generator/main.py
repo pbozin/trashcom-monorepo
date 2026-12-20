@@ -23,10 +23,10 @@ def generate_excuse(reason: str) -> str:
     # Default fallback if no template matches
     if reason_lower not in templates:
         default_template = 'An unforeseen operational disruption has necessitated a temporary realignment of deliverables and timelines.'
-        return f'{datetime.datetime.now().isoformat()}Z\n{default_template}\nSincerely, A Member of the Operations Team.'
+        return f'{datetime.datetime.now().strftime('%Y-%m-%dT%H:%M:%SZ')}\n{default_template}\nSincerely, A Member of the Operations Team.'
     
     template = templates[reason_lower]
-    timestamp = datetime.datetime.now().isoformat() + 'Z'
+    timestamp = datetime.datetime.now().strftime('%Y-%m-%dT%H:%M:%SZ')
     
     return f'{timestamp}\n{template}\nSincerely, A Member of the Operations Team.'
 
