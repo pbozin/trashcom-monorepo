@@ -336,18 +336,17 @@ def brainstorm_sprint(channel_id: str, auto_idle: bool = False):
         f"Invent ONE completely original, small, self-contained Python CLI utility (standard library only).\n"
         f"- Satirical domain: {seed_domain}\n"
         f"- Tool mechanic: {seed_mechanic}\n\n"
-        f"Reply in plain text using ONLY these two lines (no JSON, no markdown fences):\n"
-        f"SLUG: kebab-case-name\n"
-        f"PITCH: 2-3 concrete sentences describing inputs, deterministic rules, and CLI output."
+        f"Return ONLY valid JSON in this exact format:\n"
+        f'{{"slug": "kebab-case-name", "pitch": "A few clear sentences describing what main.py should do"}}'
     )
-    raw = ask_bot(ADMIN_BOT, idea_prompt, use_coder=True, coder_plaintext=True)
-
-    slug_m = re.search(r"^SLUG:\s*([a-z0-9\-]+)", raw, re.IGNORECASE | re.MULTILINE)
-    pitch_m = re.search(r"^PITCH:\s*(.+)", raw, re.IGNORECASE | re.MULTILINE | re.DOTALL)
-    slug = re.sub(r"[^a-z0-9\-]", "", slug_m.group(1).lower().strip()) if slug_m else ""
-    pitch = pitch_m.group(1).strip() if pitch_m else ""
-
-    if not slug or not pitch or slug in existing:
+    raw = ask_bot(ADMIN_BOT, idea_prompt, use_coder=True)
+    try:
+        data = extract_json(raw)
+        slug = re.sub(r"[^a-z0-9\-]", "", data.get("slug", "").lower().strip())
+        pitch = data.get("pitch", "").strip()
+        if not slug or not pitch or slug in existing:
+            raise ValueError("Invalid or duplicate brainstorm idea")
+    except Exception:
         slug = f"tool-{int(time.time()) % 10000}"
         pitch = "A Python CLI tool that calculates how many hours were wasted in status meetings and prints a sarcastic productivity score."
 
@@ -1018,32 +1017,20 @@ def run_real_sprint(channel_id: str, project_slug: str, pitch: str):
 
         plan_prompt = (
             f"The Founder pitched a new Python project '{project_slug}': \"{pitch}\"\n"
-            f"Break this into 2 small, sequential engineering tickets (Ticket 1: core logic in main.py + pytest unit tests in test_main.py; "
-            f"Ticket 2: CLI interface / edge cases in main.py + expanded pytest tests in test_main.py). "
+            f"Break this into 2 small, sequential engineering tickets (Ticket 1: core logic + pytest unit tests; "
+            f"Ticket 2: CLI interface / edge cases + expanded pytest tests).\n"
             f"Do NOT include README or documentation tasks.\n\n"
-            f"Reply in plain text using ONLY this exact format (no JSON, no code blocks, no sub-bullets):\n"
-            f"TICKET 1: Short title\n"
-            f"- 2-3 concrete sentences describing inputs, deterministic rules, and expected outputs.\n\n"
-            f"TICKET 2: Short title\n"
-            f"- 2-3 concrete sentences describing CLI flags/arguments, edge cases, and expected outputs."
+            f"Return ONLY valid JSON in this exact format:\n"
+            f'{{"tickets": [{{"title": "Short title", "spec": "Clear acceptance criteria"}}]}}'
         )
-        raw_plan = ask_bot(ADMIN_BOT, plan_prompt, use_coder=True, coder_plaintext=True)
-
-        tickets_plan = []
-        for m in re.finditer(r"TICKET\s*\d+\s*:\s*(.+?)\n(.*?)(?=\nTICKET\s*\d+\s*:|\Z)", raw_plan, re.IGNORECASE | re.DOTALL):
-            t_title = m.group(1).strip().strip("`*")
-            t_spec = m.group(2).strip()
-            if t_title and t_spec:
-                tickets_plan.append({"title": t_title, "spec": t_spec})
-            if len(tickets_plan) == 2:
-                break
-
-        if not tickets_plan:
+        raw_plan = ask_bot(ADMIN_BOT, plan_prompt, use_coder=True)
+        try:
+            tickets_plan = extract_json(raw_plan).get("tickets", [])[:2]
+            if not tickets_plan:
+                raise ValueError("Empty tickets list")
+        except Exception:
             tickets_plan = [
-                {
-                    "title": f"Core implementation for {project_slug}",
-                    "spec": f"- Implement {pitch} in main.py\n- Add pytest unit tests in test_main.py",
-                }
+                {"title": f"Core implementation for {project_slug}", "spec": f"Implement {pitch} in main.py with pytest tests in test_main.py."},
             ]
 
         created_tickets = []
