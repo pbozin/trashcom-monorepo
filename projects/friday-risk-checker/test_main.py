@@ -1,11 +1,8 @@
 import pytest
 from main import calculate_risk_score
 
-
 def test_valid_inputs():
-    """
-    Test valid inputs with expected outputs.
-    """
+    """Test valid inputs with expected outputs."""
     # Case 1: Minimal inputs
     result = calculate_risk_score(1, 0, 0)
     assert result == 'DEPLOYMENT RISK: 1/10 — THE UNIVERSE IS SENDING A WARNING SIGN'
@@ -18,11 +15,8 @@ def test_valid_inputs():
     result = calculate_risk_score(3, 1, 10)
     assert result == 'DEPLOYMENT RISK: 7/10 — THE UNIVERSE IS SENDING A WARNING SIGN'
 
-
 def test_edge_cases():
-    """
-    Test edge cases with minimal or boundary values.
-    """
+    """Test edge cases with minimal or boundary values."""
     # Edge: team size = 1, incidents = 0, coffee = 0
     result = calculate_risk_score(1, 0, 0)
     assert result == 'DEPLOYMENT RISK: 1/10 — THE UNIVERSE IS SENDING A WARNING SIGN'
@@ -35,11 +29,8 @@ def test_edge_cases():
     result = calculate_risk_score(1, 0, 0)
     assert result == 'DEPLOYMENT RISK: 1/10 — THE UNIVERSE IS SENDING A WARNING SIGN'
 
-
 def test_invalid_inputs():
-    """
-    Test invalid inputs to ensure proper ValueError is raised.
-    """
+    """Test invalid inputs to ensure proper ValueError is raised."""
     # Negative team size
     with pytest.raises(ValueError, match="Team size must be an integer greater than or equal to 1."):\n        calculate_risk_score(0, 0, 0)
 

@@ -33,7 +33,6 @@ def calculate_risk_score(team_size, incident_history, coffee_consumption):
 
     return f"DEPLOYMENT RISK: {risk_integer}/10 — THE UNIVERSE IS SENDING A WARNING SIGN"
 
-
 if __name__ == "__main__":
     try:
         # Parse command-line arguments
