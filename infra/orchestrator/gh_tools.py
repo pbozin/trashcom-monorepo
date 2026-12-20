@@ -5,6 +5,9 @@ from github import Github, Auth
 import py_compile
 import ast
 import re
+import time
+from github import GithubException
+
 
 
 MENTION_RE = re.compile(r"(?<![\w.`])@([a-zA-Z0-9](?:[a-zA-Z0-9-]{0,37}[a-zA-Z0-9])?)\b")
@@ -207,7 +210,26 @@ def get_latest_pr_feedback(repo, pr_number: int) -> str:
 
 
 def merge_pr_and_sync_main(pr):
-    pr.merge(merge_method="squash")
+    for _ in range(10):
+        pr.update()
+        if pr.mergeable is not None:
+            break
+        time.sleep(1.0)
+
+    if pr.mergeable is False:
+        raise RuntimeError(f"PR #{pr.number} has merge conflicts (mergeable_state={pr.mergeable_state}).")
+
+    for attempt in range(3):
+        try:
+            pr.merge(merge_method="squash")
+            break
+        except GithubException as e:
+            if e.status == 405 and attempt < 2:
+                time.sleep(2.0)
+                pr.update()
+                continue
+            raise
+
     run_git(["fetch", "origin", "main"])
     run_git(["checkout", "-B", "main", "origin/main"])
 
