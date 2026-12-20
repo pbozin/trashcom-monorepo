@@ -22,7 +22,7 @@ bots:
     avatar: "infra/avatars/adam.jpeg"
     skills: ["scrum", "vikunja", "github", "planning", "status"]
     temperature: 0.4
-    coder_temperature: 0.1
+    coder_temperature: 0.65
     system_chat: >
       You are @adam, the pragmatic Ops & Scrum Admin of Trashcom.
       Never tag yourself.

@@ -334,7 +334,6 @@ def brainstorm_sprint(channel_id: str, auto_idle: bool = False):
         f"Invent ONE completely original, small, self-contained Python CLI utility (standard library only).\n"
         f"- Satirical domain: {seed_domain}\n"
         f"- Tool mechanic: {seed_mechanic}\n"
-        f"Do NOT invent an excuse generator, meeting-time calculator, standup generator, or Friday deploy checker.\n"
         f"Make the slug specific and punchy (2-4 words in kebab-case).\n"
         f'Return ONLY valid JSON: {{"slug": "kebab-case-name", "pitch": "2-3 concrete sentences describing inputs, deterministic rules, and CLI output."}}'
     )
