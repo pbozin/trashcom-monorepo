@@ -6,7 +6,7 @@ def detect_compliance_incidents(chat_logs):
 
     Each incident is tagged as 'Level 5 Incident' with a blame tag:
     'Team Lead: Water Hydration Protocol Violation'
-    Triggers if log contains keywords related to hydration (e.g., water, bottle, cup) or desk items (e.g., coffee, report).
+    Triggers if log contains keywords related to hydration (e.g., water, bottle, cup, spilled) or desk items (e.g., coffee, report, desk).
     
     Case-insensitive matching is applied.
     """
@@ -25,8 +25,11 @@ def detect_compliance_incidents(chat_logs):
                 incidents.append(f"Level 5 Incident: Team Lead: Water Hydration Protocol Violation")
                 break  # Only one incident per log
     
-    return incidents
+    # Final output: append the mandatory 'I'm sorry' disclaimer
+    final_output = incidents + ["I'm sorry."]
+    
+    return final_output
 
 # Example usage:
 # detect_compliance_incidents(['left coffee on desk', 'forgot to drink water'])
-# → ['Level 5 Incident: Team Lead: Water Hydration Protocol Violation']
+# → ['Level 5 Incident: Team Lead: Water Hydration Protocol Violation', 'Level 5 Incident: Team Lead: Water Hydration Protocol Violation', 'I'm sorry.']
