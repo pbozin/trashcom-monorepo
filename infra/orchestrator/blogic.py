@@ -340,7 +340,7 @@ def brainstorm_sprint(channel_id: str, auto_idle: bool = False):
         f"SLUG: kebab-case-name\n"
         f"PITCH: 2-3 concrete sentences describing inputs, deterministic rules, and CLI output."
     )
-    raw = ask_bot(ADMIN_BOT, idea_prompt, use_coder=True, coder_plaintext=True, include_history=False)
+    raw = ask_bot(ADMIN_BOT, idea_prompt, use_coder=True, coder_plaintext=True)
 
     slug_m = re.search(r"^SLUG:\s*([a-z0-9\-]+)", raw, re.IGNORECASE | re.MULTILINE)
     pitch_m = re.search(r"^PITCH:\s*(.+)", raw, re.IGNORECASE | re.MULTILINE | re.DOTALL)
@@ -1021,13 +1021,11 @@ def run_real_sprint(channel_id: str, project_slug: str, pitch: str):
             f"Break this into 2 small, sequential engineering tickets (Ticket 1: core logic in main.py + pytest unit tests in test_main.py; "
             f"Ticket 2: CLI interface / edge cases in main.py + expanded pytest tests in test_main.py). "
             f"Do NOT include README or documentation tasks.\n\n"
-            f"Reply in plain text using ONLY this exact format (no JSON, no code blocks):\n"
+            f"Reply in plain text using ONLY this exact format (no JSON, no code blocks, no sub-bullets):\n"
             f"TICKET 1: Short title\n"
-            f"- Acceptance criterion 1\n"
-            f"- Input: ... -> Output: ...\n\n"
+            f"- 2-3 concrete sentences describing inputs, deterministic rules, and expected outputs.\n\n"
             f"TICKET 2: Short title\n"
-            f"- Acceptance criterion 1\n"
-            f"- Input: ... -> Output: ..."
+            f"- 2-3 concrete sentences describing CLI flags/arguments, edge cases, and expected outputs."
         )
         raw_plan = ask_bot(ADMIN_BOT, plan_prompt, use_coder=True, coder_plaintext=True)
 
