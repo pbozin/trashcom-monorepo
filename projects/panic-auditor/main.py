@@ -16,7 +16,7 @@ def audit_chat_logs(chat_logs: list[str]) -> list[str]:
         log_lower = log.lower()
         if any(keyword in log_lower for keyword in hydration_keywords):
             # Construct the incident with proper grammar and wit
-            incident = f"Level 5 Incident: Team Lead: Water Hydration Protocol Violation"
+            incident = "Level 5 Incident: Team Lead: Water Hydration Protocol Violation"
             incidents.append(incident)
     
     return incidents
