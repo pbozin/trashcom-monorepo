@@ -1,4 +1,5 @@
 import httpx
+import time 
 from config import VIKUNJA_URL, VIKUNJA_TOKEN, VIKUNJA_PROJECT_ID
 
 CLIENT = httpx.Client(timeout=10.0)
@@ -7,22 +8,47 @@ def vk_headers():
     return {"Authorization": f"Bearer {VIKUNJA_TOKEN}", "Content-Type": "application/json"}
 
 
+def _vk_request(method: str, path: str, raise_for_status: bool = True, **kwargs) -> httpx.Response:
+    url = f"{VIKUNJA_URL}{path}"
+    kwargs.setdefault("headers", vk_headers())
+    for attempt in range(5):
+        r = CLIENT.request(method, url, **kwargs)
+        if r.status_code == 500 and "database is locked" in r.text and attempt < 4:
+            time.sleep(0.2 * (2 ** attempt))  # 0.2s, 0.4s, 0.8s, 1.6s
+            continue
+        if raise_for_status:
+            r.raise_for_status()
+        return r
+    return r
+
+
 def create_ticket(title: str, description: str) -> dict:
-    r = CLIENT.put(
-        f"{VIKUNJA_URL}/api/v1/projects/{VIKUNJA_PROJECT_ID}/tasks",
-        headers=vk_headers(),
+    return _vk_request(
+        "PUT",
+        f"/api/v1/projects/{VIKUNJA_PROJECT_ID}/tasks",
         json={"title": title, "description": description},
-    )
-    r.raise_for_status()
-    return r.json()
+    ).json()
 
 
 def close_ticket(task_id: int):
-    CLIENT.post(
-        f"{VIKUNJA_URL}/api/v1/tasks/{task_id}",
-        headers=vk_headers(),
-        json={"done": True},
-    ).raise_for_status()
+    _vk_request("POST", f"/api/v1/tasks/{task_id}", json={"done": True})
+
+
+def add_ticket_comment(task_id: int, comment_text: str):
+    _vk_request(
+        "PUT",
+        f"/api/v1/tasks/{task_id}/comments",
+        json={"comment": comment_text},
+    )
+
+
+def update_ticket(task_id: int, title: str, description: str, done: bool = False):
+    clean_desc = description.replace("\ufffc", "").strip()
+    _vk_request(
+        "POST",
+        f"/api/v1/tasks/{task_id}",
+        json={"title": title, "description": clean_desc[:3500], "done": done},
+    )
 
 
 def get_project_tasks() -> list[dict]:
@@ -108,16 +134,6 @@ def get_tickets_by_stage(keywords: tuple) -> list[dict]:
     return matched
 
 
-def add_ticket_comment(task_id: int, comment_text: str):
-    """Posts a diagnostic or debugging comment onto a Vikunja ticket."""
-    CLIENT.put(
-        f"{VIKUNJA_URL}/api/v1/tasks/{task_id}/comments",
-        headers=vk_headers(),
-        json={"comment": comment_text},
-        timeout=15.0,
-    ).raise_for_status()
-
-
 def get_ticket_comments(task_id: int) -> str:
     """Fetches all comments on a Vikunja ticket formatted for an LLM debugger."""
     r = CLIENT.get(
@@ -148,15 +164,6 @@ def ensure_bucket(title: str = "Blocking"):
     ).raise_for_status()
 
 
-def update_ticket(task_id: int, title: str, description: str, done: bool = False):
-    """Updates a Vikunja ticket's title, description, and done status."""
-    CLIENT.post(
-        f"{VIKUNJA_URL}/api/v1/tasks/{task_id}",
-        headers=vk_headers(),
-        json={"title": title, "description": description, "done": done},
-        timeout=15.0,
-    ).raise_for_status()
-
 
 def link_blocking_ticket(blocker_task_id: int, blocked_task_id: int):
     """Marks blocked_task_id as blocked by blocker_task_id in Vikunja."""
@@ -185,11 +192,10 @@ def move_ticket_to_column(task_id: int, column_keywords: tuple = ("progress", "d
         print(f"[vikunja] No bucket matched {column_keywords} in {[b.get('title') for b in buckets if isinstance(b, dict)]}")
         return
 
-    r_move = CLIENT.post(
-        f"{VIKUNJA_URL}/api/v1/projects/{VIKUNJA_PROJECT_ID}/views/{view_id}/buckets/{target['id']}/tasks",
-        headers=vk_headers(),
-        json={"task_id": task_id},
-    )
+    r_move = _vk_request("POST", f"/api/v1/projects/{VIKUNJA_PROJECT_ID}/views/{view_id}/buckets/{target['id']}/tasks",
+                         raise_for_status=False,
+                         json={"task_id": task_id})
+
     if r_move.status_code not in (200, 201):
         print(f"[vikunja] Failed to move task #{task_id} ({r_move.status_code}): {r_move.text}")
 

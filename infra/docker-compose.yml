@@ -45,7 +45,14 @@ services:
 
   vikunja-init:
     image: alpine:latest
-    command: chown -R 1000:1000 /db /files && sqlite3 /db/vikunja.db "PRAGMA journal_mode=WAL;"
+    command: >
+      sh -c "apk add --no-cache sqlite >/dev/null &&
+      mkdir -p /db /files &&
+      chown -R 1000:1000 /db /files &&
+      if [ -f /db/vikunja.db ]; then
+        sqlite3 /db/vikunja.db 'PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;';
+        chown 1000:1000 /db/vikunja.db*;
+      fi"
     volumes:
       - vikunja_db:/db
       - vikunja_files:/files
@@ -61,7 +68,7 @@ services:
     environment:
       VIKUNJA_SERVICE_PUBLICURL: http://localhost:3456
       VIKUNJA_DATABASE_TYPE: sqlite
-      VIKUNJA_DATABASE_PATH: /db/vikunja.db
+      VIKUNJA_DATABASE_PATH: /db/vikunja.db?_journal_mode=WAL&_busy_timeout=5000
     volumes:
       - vikunja_db:/db
       - vikunja_files:/app/vikunja/files
