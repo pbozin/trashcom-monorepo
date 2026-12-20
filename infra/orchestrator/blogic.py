@@ -67,6 +67,8 @@ TASK_LOCK = threading.Lock()
 ACTIVE_TASKS = set()
 CURRENT_DEV_TASK = ""
 
+STATUS_KEYWORDS = ("ticket", "pr", "board", "status", "sprint", "git", "branch", "block", "test", "code", "project")
+
 
 def try_acquire_task(task_key: tuple) -> bool:
     with TASK_LOCK:
@@ -380,16 +382,22 @@ def handle_dm_message(bot_name: str, dm_channel_id: str, standup_channel_id: str
     if handle_founder_command(standup_channel_id, user_text, reply_channel_id=dm_channel_id, responder_bot=bot_name):
         return
 
-    live_state = get_live_studio_context()
+    needs_state = any(re.search(rf"\b{re.escape(k)}\w*", user_text, re.IGNORECASE) for k in STATUS_KEYWORDS)
+    live_state = get_live_studio_context() if needs_state else ""
     dm_transcript = "\n".join(dm_histories[bot_name][-20:])
 
     teammates = [f"@{name}" for name in BOT_CONFIGS if name != bot_name]
     names_pattern = "|".join(re.escape(name) for name in BOT_CONFIGS)
     dm_regex = rf"\[DM\s+@?({names_pattern}):\s*(.+?)\]"
 
+    state_hint = (
+        "Use the 'Live studio state' below to answer the Founder's question accurately.\n"
+        if live_state
+        else ""
+    )
     instruction = (
         f"You are in a Direct Message with the Founder. Have a natural, helpful conversation in character.\n"
-        f"Only reference the 'Live studio state' below if the Founder asks about tickets, PRs, or repo status.\n"
+        f"{state_hint}"
         f"Only if the Founder explicitly asks you to ping another teammate ({', '.join(teammates)}), "
         f"append [DM @teammate: message] at the very end.\n\n"
         f"Direct Message history:\n{dm_transcript}\n\n"
