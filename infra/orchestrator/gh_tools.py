@@ -44,7 +44,7 @@ def ensure_repo_cloned():
         os.makedirs(WORKTREES_ROOT, exist_ok=True)
 
         clean_repo = GITHUB_REPO.replace("https://github.com", "").strip("/")
-        remote_url = f"https://x-access-token:{GITHUB_TOKEN}@https://github.com{clean_repo}.git"
+        remote_url = f"https://x-access-token:{GITHUB_TOKEN}@github.com/{clean_repo}.git"
 
         if not os.path.exists(f"{REPO_DIR}/.git"):
             if os.path.exists(REPO_DIR):
