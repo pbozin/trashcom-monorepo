@@ -10,20 +10,17 @@ def validate_config(file_path: str, rules: list) -> bool:
     comment detection (e.g., lines starting with #). It does not parse
     actual config content beyond this simplified model.
     """
-    
+
     # Check if file name contains a capital letter
     if any(c.isupper() for c in file_path):
         return False
-    
+
     # Simulate parsing lines to check for semicolon in non-comment sections
     # Assume non-comment lines are those not starting with '#'
     # This is a simplified model; real parsing would require actual content
-    mock_content = file_path.replace('/', '\')  # Simulate path to content
-    if ';' in mock_content and not mock_content.startswith('#'):
+    # We check the entire path string for semicolon, but note: this is a
+    # simplified assumption and does not represent actual line-by-line parsing.
+    if ';' in file_path and not file_path.startswith('#'):
         return False
-    
-    return True
 
-# Example usage (not part of public API)
-# result = validate_config('config.txt', [])
-# print('Valid' if result else 'Invalid')
+    return True
