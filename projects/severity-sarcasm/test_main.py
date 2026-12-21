@@ -38,9 +38,7 @@ def test_calculate_risk(code_age, complexity, last_update_date, expected_risk):
     The test cases are intentionally absurd and witty, reflecting the project's tone.
     """
     result = calculate_risk(code_age, complexity, last_update_date)
-    assert result == expected_risk, (
-        f"Failed for code_age={code_age}, complexity={complexity}, last_update_date={last_update_date}."
-        f"Expected {expected_risk}, got {result}."
+    assert result == expected_risk, (\n        f"Failed for code_age={code_age}, complexity={complexity}, last_update_date={last_update_date}.\n"\n        f"Expected {expected_risk}, got {result}."
     )
     
     # Add a witty assertion message for debugging

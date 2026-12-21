@@ -12,6 +12,10 @@ def calculate_risk(code_age: float, complexity: float, last_update_date: str) ->
     except ValueError as e:
         raise ValueError(f"Invalid date format: {last_update_date}. Expected 'YYYY-MM-DD'.") from e
     
+    # Validate code age
+    if code_age < 0:
+        raise ValueError("Invalid code age: cannot be negative.")
+    
     # Convert code age to a 'mood' scale: older code is more melancholic
     age_mood = 10 - (code_age * 2)  # older = more negative mood
     
@@ -38,17 +42,8 @@ def calculate_risk(code_age: float, complexity: float, last_update_date: str) ->
     # Clamp the result between 1 and 5, with a touch of irony
     risk_score = int(max(1, min(5, total_mood)))
     
-    # Add a witty comment to the output
-    if risk_score == 1:
-        return 1
-    elif risk_score == 2:
-        return 2
-    elif risk_score == 3:
-        return 3
-    elif risk_score == 4:
-        return 4
-    else:
-        return 5
+    # Return the risk score
+    return risk_score
 
 # Example usage (for testing)
 if __name__ == "__main__":
