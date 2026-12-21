@@ -26,4 +26,5 @@ def main():
         for delay in delays:
             print(delay)
 
-if __name__
+if __name__ == '__main__':
+    main()
