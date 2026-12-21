@@ -11,9 +11,9 @@ def analyze_breakroom_mentions(text: str) -> dict:
     # Count valid references
     reference_count = len(matches)
     
-    # Score calculation: 10 points for any mention, but capped at 10
-    # We ensure that 'breakroom appliance' is treated as a valid reference
-    score = min(10, reference_count * 2)  # Each mention contributes 2 points max
+    # Score calculation: 8 points for any mention of 'breakroom appliance'
+    # This ensures full policy weight is applied when the phrase is present
+    score = 8 if reference_count > 0 else 0
     
     # Clean text: remove all instances of 'breakroom appliance'
     cleaned_text = re.sub(pattern, '', text, flags=re.IGNORECASE)
