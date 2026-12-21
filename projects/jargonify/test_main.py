@@ -21,7 +21,6 @@ def test_jargonify_varied_inputs(input_sentence, expected_output):
 def test_jargonify_preserves_structure(input_sentence):
     result = jargonify(input_sentence)
     assert result != input_sentence
-    # Ensure no unexpected word replacements
     assert all(word in result for word in input_sentence.split())
 
 # Debug trace test
