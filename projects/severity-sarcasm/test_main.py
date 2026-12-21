@@ -18,7 +18,7 @@ def test_calculate_risk(code_age, complexity, last_update_date, expected_risk):
     result = calculate_risk(code_age, complexity, last_update_date)
     assert result == expected_risk, (f'Failed for code_age={code_age}, complexity={complexity}, last_update_date={last_update_date}.\nExpected {expected_risk}, got {result}.' )
 
-@pytest.mark.parametrize("code_age, complexity, last_update_date, expected_risk", [
+@ pytest.mark.parametrize("code_age, complexity, last_update_date, expected_risk", [
     (5.0, 7.0, "2023-05-15", 4),
     (15.0, 10.0, "2020-01-01", 5),
     (0.5, 2.0, "2024-06-01", 2),
@@ -33,7 +33,7 @@ def test_calculate_risk(code_age, complexity, last_update_date, expected_risk):
     assert result == expected_risk, (f'Failed for code_age={code_age}, complexity={complexity}, last_update_date={last_update_date}.\nExpected {expected_risk}, got {result}.' )
 
 # Optional: test error handling
-@pytest.mark.parametrize("invalid_date", ["invalid", "2023-13-01", "2023-02-30"])
+@ pytest.mark.parametrize("invalid_date", ["invalid", "2023-13-01", "2023-02-30"])
 def test_invalid_date(invalid_date):
     with pytest.raises(ValueError):
         calculate_risk(5.0, 7.0, invalid_date)
