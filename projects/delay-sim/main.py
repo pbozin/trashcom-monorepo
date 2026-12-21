@@ -19,7 +19,7 @@ def main():
     print("- Phase 1: Input received (0.0s)\n")
     print("- Phase 2: Processing begins (0.1s)\n")
     print("- Phase 3: Delay simulation complete (1.0s)\n")
-    print("- Final output: '{input_str}' after 1.1s of delay.\n")
+    print(f"- Final output: '{input_str}' after 1.1s of delay.\n")
 
 if __name__ == "__main__":
     main()

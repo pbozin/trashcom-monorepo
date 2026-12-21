@@ -2,7 +2,16 @@ import pytest
 import sys
 from io import StringIO
 
-# Mock sys.argv for testing
+def test_main(input_args, expected_output):
+    sys.argv = input_args
+    captured_output = StringIO()
+    sys.stdout = captured_output
+    main()
+    sys.stdout = sys.__stdout__
+    output = captured_output.getvalue()
+    assert output.strip() == expected_output.strip()
+
+# Test cases
 @pytest.mark.parametrize("input_args,expected_output", [
     ([''], "Error: Empty input. Please enter a non-empty string.\n"),
     (['  '], "Error: Empty input. Please enter a non-empty string.\n"),
@@ -12,19 +21,11 @@ from io import StringIO
     (['  hello  '], "Delay timeline for '  hello  ':\n- Phase 1: Input received (0.0s)\n- Phase 2: Processing begins (0.1s)\n- Phase 3: Delay simulation complete (1.0s)\n- Final output: '  hello  ' after 1.1s of delay.\n"),
 ])
 def test_main(input_args, expected_output):
-    # Mock sys.argv
     sys.argv = input_args
-    
-    # Capture stdout
     captured_output = StringIO()
     sys.stdout = captured_output
-    
-    # Run main
     main()
-    
-    # Reset stdout
     sys.stdout = sys.__stdout__
-    
     output = captured_output.getvalue()
     assert output.strip() == expected_output.strip()
 
