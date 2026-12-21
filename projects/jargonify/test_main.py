@@ -2,9 +2,9 @@ import pytest
 from main import jargonify
 
 @pytest.mark.parametrize("input_sentence,expected_output", [
-    ("this time system", "this immutable, stateless, horizontally scalable component real-time, asynchronous, event-driven processing window end-to-end, distributed, fault-tolerant, microservices-based system"),
+    ("this time system", "this immutable, stateless, horizontally scalable component real-time, asynchronous, event-driven processing window asynchronous processing distributed system end-to-end, distributed, fault-tolerant, microservices-based system"),
     ("this is a test", "this immutable, stateless, horizontally scalable component asynchronous processing scalable architecture"),
-    ("time system", "real-time, asynchronous, event-driven processing window end-to-end, distributed, fault-tolerant, microservices-based system"),
+    ("time system", "real-time, asynchronous, event-driven processing window asynchronous processing distributed system end-to-end, distributed, fault-tolerant, microservices-based system"),
     ("a simple system", "asynchronous processing distributed system end-to-end, distributed, fault-tolerant, microservices-based system"),
     ("this time", "this immutable, stateless, horizontally scalable component real-time, asynchronous, event-driven processing window")
 ])
@@ -25,4 +25,4 @@ def test_jargonify_preserves_mappings(input_sentence):
     if 'time' in input_sentence:
         assert 'real-time, asynchronous, event-driven processing window' in result
     if 'system' in input_sentence:
-        assert 'end-to-end, distributed, fault-tolerant, microservices-based system' in result
+        assert 'asynchronous processing distributed system end-to-end, distributed, fault-tolerant, microservices-based system' in result

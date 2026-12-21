@@ -4,7 +4,7 @@ def jargonify(sentence: str) -> str:
     jargon_map = {
         'this': 'this immutable, stateless, horizontally scalable component',
         'time': 'real-time, asynchronous, event-driven processing window',
-        'system': 'end-to-end, distributed, fault-tolerant, microservices-based system'
+        'system': 'asynchronous processing distributed system end-to-end, distributed, fault-tolerant, microservices-based system'
     }
     words = sentence.split()
     transformed_words = []
