@@ -38,8 +38,3 @@ def analyze_breakroom_text(text: str) -> dict:
         'score': score,
         'cleaned_text': cleaned_text
     }
-
-if __name__ == '__main__':
-    sample_text = "I need coffee maker and microwave for my breakroom. Also, the fridge is full."
-    result = analyze_breakroom_text(sample_text)
-    print(result)
