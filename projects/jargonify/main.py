@@ -31,7 +31,7 @@ def jargonify(sentence: str) -> str:
         if word.lower() in jargon_map:
             jargonified.append(jargon_map[word.lower()])
         else:
-            # Randomly apply one of the jargon patterns
+            # Only apply jargon patterns if the word is not already mapped
             patterns = [
                 f'within the scalable architecture of {word}',
                 f'a non-blocking, asynchronous component of {word}',
