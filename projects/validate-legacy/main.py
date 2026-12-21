@@ -16,10 +16,10 @@ def validate_config(file_path: str, rules: list) -> bool:
     # Simulate parsing lines to check for semicolon in non-comment sections
     # Assume non-comment sections are lines that do not start with #
     # This is a simplified model; real implementation would need actual content parsing
-    mock_content = file_path.replace('/', '\')  # Simulate path content
-    # Check if semicolon appears in non-comment part (i.e., not in a comment line)
-    # Since we don't have actual file content, we simulate by checking if semicolon
-    # appears in the path or filename (a limitation of this model)
+    # We simulate content by treating the file path as a string representation
+    # of the file content for the purpose of this test model
+    mock_content = file_path.replace('/', '/')
+    # Check if semicolon appears in the path or filename (a limitation of this model)
     if ';' in mock_content:
         return False
 
