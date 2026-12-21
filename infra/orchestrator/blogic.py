@@ -331,6 +331,9 @@ def ask_bot(
     if use_coder and not coder_plaintext:
         payload["format"] = "json"
 
+    print("-" * 20)
+    print(json.dumps(payload, indent=2))
+
     client = _get_ollama_client()
     if use_coder:
         with _CODER_GPU_SEMAPHORE:
@@ -1078,6 +1081,13 @@ def start_ticket_work(channel_id: str, ticket_id: int):
         project_rel_dir = f"projects/{project_slug}"
         branch_name = f"feat/{project_slug}-t{ticket_id}"
 
+        repo = get_repo()
+        existing_prs = list(repo.get_pulls(state="open", head=f"{repo.owner.login}:{branch_name}", base="main"))
+        if existing_prs:
+            release_task(task_key)
+            handle_developer_mention(channel_id, existing_prs[0].number, f"Resume work on Ticket #{ticket_id}")
+            return
+
         # 1. @dave moves ticket to Doing and announces in #standup
         move_ticket_to_column(ticket_id, ("doing", "progress"))
         ack = ask_bot(
@@ -1095,7 +1105,6 @@ def start_ticket_work(channel_id: str, ticket_id: int):
         project_abs_dir = os.path.join(wt_dir, project_rel_dir)
         os.makedirs(project_abs_dir, exist_ok=True)
 
-        repo = get_repo()
         existing_code = read_project_files(project_abs_dir)
         dev_prompt = (
             f"Implement Vikunja Ticket #{ticket_id}: {title}\n"
@@ -1103,6 +1112,7 @@ def start_ticket_work(channel_id: str, ticket_id: int):
             f"Existing files in `{project_rel_dir}/`:\n{existing_code}\n\n"
             f"Rules:\n"
             f"- Put application code in `main.py` and pytest unit tests in `test_main.py`.\n"
+            f"- In `test_main.py`, ALWAYS explicitly import the functions/classes you test from `main` (e.g. `from main import ...`).\n"
             f"- Do NOT write `README.md` or any markdown/documentation files. Output ONLY `main.py` and `test_main.py`. Do NOT explain.\n"
             f"- Keep all imports standard-library only so pytest runs cleanly.\n"
             f"- Keep both `main.py` and `test_main.py` concise (<150 lines each) using `@pytest.mark.parametrize` for test cases instead of repetitive test functions.\n"
@@ -1249,12 +1259,18 @@ def claim_next_card(room_id: str):
             for t in get_tickets_by_stage(("doing", "progress", "review"))
         } - {""}
 
-        # Also treat any already-dispatched ticket's project slug as in-flight
+        # Treat any already-dispatched ticket's project slug as in-flight
         for t in all_tasks:
             if not t.get("done") and t["id"] in DISPATCHED_TICKETS:
                 slug = _extract_project_slug(t.get("title", ""))
                 if slug:
                     in_flight_slugs.add(slug)
+
+        # Also block same-project dispatches while any PR is still open (fixing or merging)
+        for pr in get_repo().get_pulls(state="open"):
+            slug = _extract_project_slug(pr.title or "") or infer_project_dir_from_pr(pr).split("/")[-1]
+            if slug:
+                in_flight_slugs.add(slug)
 
         queued = sorted(
             [
