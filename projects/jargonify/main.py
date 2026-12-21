@@ -29,4 +29,12 @@ def jargonify(sentence: str) -> str:
         'in': 'within the',
         'on': 'on the',
         'to': 'to the',
-       
+    }
+
+    # Replace each word in the sentence with its jargon equivalent
+    words = sentence.split()
+    jargonified_words = [
+        jargon_map.get(word, word) for word in words
+    ]
+
+    return ' '.join(jargonified_words)

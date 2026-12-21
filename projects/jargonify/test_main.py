@@ -1,5 +1,6 @@
 import pytest
 
+
 def test_jargonify():
     assert jargonify('the service is down') == 'the aforementioned service instance is currently exhibiting an emergent, critical, non-recoverable systemic failure event'
     assert jargonify('we have a problem') == 'our engineering team have observed an emergent, critical, non-recoverable critical incident vector'
