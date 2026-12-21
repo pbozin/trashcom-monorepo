@@ -24,6 +24,3 @@ def validate_config(file_path, rules):
         return False
 
     return True
-
-# Example usage:
-# validate_config('/path/to/file.txt', [])
