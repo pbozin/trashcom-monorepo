@@ -31,7 +31,6 @@ def detect_severity(message: str) -> str:
     return 'Tier 4: You're just a ghost in a chat, please stop being so vague.'
 
 if __name__ == '__main__':
-    # Example usage
     test_cases = [
         'I forgot to send the report',
         'Urgent: Fire in the kitchen',
@@ -46,5 +45,4 @@ if __name__ == '__main__':
     ]
     
     for msg in test_cases:
-        print(f'Input: {msg}
-Output: {detect_severity(msg)}\n')
+        print(f'Input: {msg}\nOutput: {detect_severity(msg)}\n')
