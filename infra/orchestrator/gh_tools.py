@@ -153,6 +153,8 @@ def write_project_files(project_abs_dir: str, files_map: dict, project_rel_dir: 
         if os.path.commonpath([root, dest]) != root or dest == root:
             raise ValueError(f"Unsafe target path: {rel_path!r}")
         os.makedirs(os.path.dirname(dest), exist_ok=True)
+        if "\n" not in content and "\\n" in content:
+            content = content.replace("\\r\\n", "\n").replace("\\n", "\n").replace("\\t", "\t")
         with open(dest, "w", encoding="utf-8") as fh:
             fh.write(content)
 

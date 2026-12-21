@@ -121,7 +121,7 @@ def run_in_bg(fn, *args, **kwargs):
 
 
 def recover_orphaned_board_state(channel_id: str):
-    """On container boot, re-queues tickets stranded in Doing and re-triggers QA for open PRs in Review."""
+    """On container boot, re-queues tickets stranded in Doing and commands @trus via #standup for open PRs."""
     with BOARD_LOCK:
         stranded_doing = get_tickets_by_stage(("doing", "progress"))
         for t in stranded_doing:
@@ -131,8 +131,11 @@ def recover_orphaned_board_state(channel_id: str):
 
         open_prs = list(get_repo().get_pulls(state="open"))
         for pr in open_prs:
-            print(f"[boot-recovery] Re-queuing QA check for open PR #{pr.number}", flush=True)
-            run_in_bg(handle_tester_mention, channel_id, pr.number)
+            post_chat(
+                ADMIN_BOT,
+                channel_id,
+                f"@{TESTER_BOT}, container restarted—please re-verify PR #{pr.number} with pytest.",
+            )
 
 
 def build_ticket_context(ticket_id: int | None) -> str:
@@ -304,7 +307,8 @@ def ask_bot(
 
     target_url = CODER_OLLAMA_URL if use_coder else OLLAMA_URL
     target_model = CODER_MODEL if use_coder else MODEL
-    system_prompt = SYSTEM_CODER[bot_name] if (use_coder or code_only) else SYSTEM_CHAT[bot_name]
+    is_structured_code = (use_coder and not coder_plaintext) or code_only
+    system_prompt = SYSTEM_CODER[bot_name] if is_structured_code else SYSTEM_CHAT[bot_name]
 
     bot_cfg = BOT_CONFIGS.get(bot_name, {})
     temp = (
@@ -626,6 +630,9 @@ def debug_blocking_ticket(channel_id: str, ticket_id: int):
 
         post_pr_and_ticket_note(pr_obj, ticket_id, f"### Root-Cause Analysis by @{DEBUGGER_BOT}\n{root_cause}")
 
+        #updated_desc = f"{desc}\n\n---\n### Debugger Fix Instructions (@{DEBUGGER_BOT})\n{root_cause}"
+        #update_ticket(ticket_id, title, updated_desc, done=False)
+
         with BOARD_LOCK:
             DISPATCHED_TICKETS.discard(ticket_id)
         move_ticket_to_column(ticket_id, ("to-do", "to do", "todo", "backlog"))
@@ -794,8 +801,10 @@ def brainstorm_sprint(channel_id: str, auto_idle: bool = False):
             f"Invent ONE completely original, small, self-contained Python CLI utility (standard library only).\n"
             f"- Satirical domain: {seed_domain}\n"
             f"- Tool mechanic: {seed_mechanic}\n\n"
+            f"Write `pitch` as 2-3 plain English sentences (NO bullet points, NO markdown lists, NO code) clearly explaining "
+            f"what the tool does, what inputs it takes, and what outputs it produces.\n"
             f"Return ONLY valid JSON in this exact format:\n"
-            f'{{"slug": "kebab-case-name", "pitch": "A few clear sentences describing what main.py should do"}}'
+            f'{{"slug": "kebab-case-name", "pitch": "Plaintext description of functionality, inputs, and outputs."}}'
         )
         raw = ask_bot(ADMIN_BOT, idea_prompt, use_coder=True)
         try:
@@ -810,7 +819,8 @@ def brainstorm_sprint(channel_id: str, auto_idle: bool = False):
 
         idea_note = ask_bot(
             ADMIN_BOT,
-            f"Announce in 1-2 short sentences (NO code blocks, do NOT use @ or # symbols) that you just brainstormed a new product `{slug}`: {pitch}, and you're spinning up the sprint tickets now!",
+            f"Write 2 plain English sentences (NO bullet points, NO lists, NO code blocks, do NOT use @ or # symbols) "
+            f"announcing that you just brainstormed `{slug}` ({pitch}) and are creating the sprint tickets now.",
             use_coder=True,
             coder_plaintext=True,
         )
@@ -1160,9 +1170,11 @@ def run_real_sprint(channel_id: str, project_slug: str, pitch: str):
             f"The Founder pitched a new Python project '{project_slug}': \"{pitch}\"\n"
             f"Break this into 2 small, sequential engineering tickets (Ticket 1: core logic + pytest unit tests; "
             f"Ticket 2: CLI interface / edge cases + expanded pytest tests).\n"
-            f"Do NOT include README or documentation tasks.\n\n"
+            f"Do NOT include README or documentation tasks.\n"
+            f"For each ticket's `spec`, write 2-3 plain English sentences explaining the functionality, "
+            f"expected inputs, and expected outputs. Do NOT use bullet points, lists, code snippets, or arrow examples.\n\n"
             f"Return ONLY valid JSON in this exact format:\n"
-            f'{{"tickets": [{{"title": "Short title", "spec": "Clear acceptance criteria"}}]}}'
+            f'{{"tickets": [{{"title": "Short title", "spec": "Plaintext explanation of functionality, inputs, and outputs."}}]}}'
         )
         raw_plan = ask_bot(ADMIN_BOT, plan_prompt, use_coder=True)
         try:
@@ -1179,11 +1191,20 @@ def run_real_sprint(channel_id: str, project_slug: str, pitch: str):
 
         created_tickets = []
         for idx, item in enumerate(tickets_plan, start=1):
+            raw_title = str(item.get("title") or f"Task {idx}").strip()
+            raw_spec = item.get("spec", "")
+            if isinstance(raw_spec, list):
+                clean_spec = " ".join(str(s).strip() for s in raw_spec if str(s).strip())
+            else:
+                clean_spec = str(raw_spec).strip()
+            # Collapse accidental markdown bullets or newlines into clean prose
+            clean_spec = re.sub(r"\s*[\r\n]+\s*[-*•]?\s*", " ", clean_spec).strip()
+
             t = create_ticket(
-                f"[{project_slug}] #{idx}: {item['title']}",
-                f"Project folder: `{project_rel_dir}/`\nSpec: {item['spec']}",
+                f"[{project_slug}] #{idx}: {raw_title}",
+                f"Project folder: `{project_rel_dir}/`\n\n{clean_spec}",
             )
-            created_tickets.append((t, item))
+            created_tickets.append((t, {**item, "title": raw_title, "spec": clean_spec}))
 
         if len(created_tickets) >= 2:
             link_blocking_ticket(created_tickets[0][0]["id"], created_tickets[1][0]["id"])
@@ -1216,6 +1237,7 @@ def claim_next_card(room_id: str):
         if ACTIVE_WORK_COUNT() >= 2:
             return
 
+        all_tasks = get_project_tasks()
         blocked_slugs = {
             _extract_project_slug(t.get("title", ""))
             for t in get_tickets_by_stage(("blocking", "blocked"))
@@ -1225,6 +1247,13 @@ def claim_next_card(room_id: str):
             _extract_project_slug(t.get("title", ""))
             for t in get_tickets_by_stage(("doing", "progress", "review"))
         } - {""}
+
+        # Also treat any already-dispatched ticket's project slug as in-flight
+        for t in all_tasks:
+            if not t.get("done") and t["id"] in DISPATCHED_TICKETS:
+                slug = _extract_project_slug(t.get("title", ""))
+                if slug:
+                    in_flight_slugs.add(slug)
 
         queued = sorted(
             [

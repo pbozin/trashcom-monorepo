@@ -60,11 +60,6 @@ def post_chat(bot_name: str, channel_id: str, message: str, is_dm: bool = False)
     )
     r.raise_for_status()
 
-    # Mark our own post ID as seen immediately so pollers never double-process it
-    post_id = r.json().get("id")
-    if post_id:
-        _mark_post_seen(post_id)
-
     with _HISTORY_LOCK:
         if is_dm:
             add_dm_history(bot_name, f"@{bot_name}", message)
