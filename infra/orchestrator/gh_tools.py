@@ -1,23 +1,77 @@
-import os
-import subprocess
-from config import GITHUB_TOKEN, GITHUB_REPO, REPO_DIR
-from github import Github, Auth
-import py_compile
 import ast
+import os
+import py_compile
 import re
+import shutil
+import subprocess
+import threading
 import time
-from github import GithubException
+from config import GITHUB_REPO, GITHUB_TOKEN, REPO_DIR
+from github import Auth, Github, GithubException
 
+_THREAD_LOCAL = threading.local()
+_WORKTREE_ADMIN_LOCK = threading.RLock()  # Serializes git fetch/worktree/push metadata
+_MERGE_LOCK = threading.Lock()            # Serializes PR merges into main
 
-
+WORKTREES_ROOT = "/workspace/worktrees"
 MENTION_RE = re.compile(r"(?<![\w.`])@([a-zA-Z0-9](?:[a-zA-Z0-9-]{0,37}[a-zA-Z0-9])?)\b")
+
+_BOOT_PRUNED = False
+
+
+def prune_stale_worktrees():
+    """Removes orphaned directories in WORKTREES_ROOT and prunes dead git worktree metadata on boot."""
+    with _WORKTREE_ADMIN_LOCK:
+        if os.path.exists(WORKTREES_ROOT):
+            for entry in os.listdir(WORKTREES_ROOT):
+                stale_path = os.path.join(WORKTREES_ROOT, entry)
+                if os.path.exists(f"{REPO_DIR}/.git"):
+                    subprocess.run(
+                        ["git", "worktree", "remove", "--force", stale_path],
+                        cwd=REPO_DIR,
+                        capture_output=True,
+                    )
+                shutil.rmtree(stale_path, ignore_errors=True)
+        os.makedirs(WORKTREES_ROOT, exist_ok=True)
+        if os.path.exists(f"{REPO_DIR}/.git"):
+            subprocess.run(["git", "worktree", "prune"], cwd=REPO_DIR, capture_output=True)
+
+
+def ensure_repo_cloned():
+    global _BOOT_PRUNED
+    with _WORKTREE_ADMIN_LOCK:
+        os.makedirs("/workspace", exist_ok=True)
+        os.makedirs(WORKTREES_ROOT, exist_ok=True)
+
+        clean_repo = GITHUB_REPO.replace("https://github.com", "").strip("/")
+        remote_url = f"https://x-access-token:{GITHUB_TOKEN}@https://github.com{clean_repo}.git"
+
+        if not os.path.exists(f"{REPO_DIR}/.git"):
+            if os.path.exists(REPO_DIR):
+                shutil.rmtree(REPO_DIR)
+            subprocess.run(["git", "clone", remote_url, REPO_DIR], check=True)
+            run_git(["config", "user.name", "Trashcom Bot"], cwd=REPO_DIR)
+            run_git(["config", "user.email", "bots@trashcom.local"], cwd=REPO_DIR)
+        else:
+            run_git(["remote", "set-url", "origin", remote_url], cwd=REPO_DIR)
+
+        if not _BOOT_PRUNED:
+            prune_stale_worktrees()
+            _BOOT_PRUNED = True
 
 
 def sanitize_github_mentions(text: str) -> str:
-    parts = re.split(r"(```[\s\(\S\)]*?```)", text)
+    parts = re.split(r"(```[\s\S]*?```)", text)
     for i in range(0, len(parts), 2):
         parts[i] = MENTION_RE.sub(r"`@\1`", parts[i])
     return "".join(parts)
+
+
+def get_repo():
+    """Returns a thread-local PyGithub Repository object."""
+    if not hasattr(_THREAD_LOCAL, "gh_client"):
+        _THREAD_LOCAL.gh_client = Github(auth=Auth.Token(GITHUB_TOKEN), timeout=15)
+    return _THREAD_LOCAL.gh_client.get_repo(GITHUB_REPO)
 
 
 def create_pr(repo, title: str, body: str, head: str, base: str = "main"):
@@ -28,26 +82,61 @@ def create_pr(repo, title: str, body: str, head: str, base: str = "main"):
         pr = existing[0]
         pr.edit(title=title, body=clean_body)
         return pr
-    return repo.create_pull(
-        title=title,
-        body=clean_body,
-        head=head,
-        base=base,
-    )
+    return repo.create_pull(title=title, body=clean_body, head=head, base=base)
 
 
 def comment_on_pr(pr, body: str):
     return pr.create_issue_comment(sanitize_github_mentions(body))
 
 
-def get_repo():
-    gh = Github(auth=Auth.Token(GITHUB_TOKEN))
-    return gh.get_repo(GITHUB_REPO)
+def _worktree_path(branch_name: str) -> str:
+    safe_name = re.sub(r"[^a-zA-Z0-9._-]", "_", branch_name)
+    return os.path.join(WORKTREES_ROOT, safe_name)
+
+
+def prepare_branch(branch_name: str, from_main: bool = False) -> str:
+    """
+    Creates/syncs an isolated git worktree for `branch_name` and returns its absolute directory path.
+    Pass the returned `wt_dir` into `apply_and_push_files`, `run_pytest`, and `read_project_files`.
+    """
+    ensure_repo_cloned()
+    wt_dir = _worktree_path(branch_name)
+
+    with _WORKTREE_ADMIN_LOCK:
+        # Remove stale worktree if it exists so we start clean
+        if os.path.exists(wt_dir):
+            subprocess.run(["git", "worktree", "remove", "--force", wt_dir], cwd=REPO_DIR, capture_output=True)
+            shutil.rmtree(wt_dir, ignore_errors=True)
+        subprocess.run(["git", "worktree", "prune"], cwd=REPO_DIR, capture_output=True)
+
+        run_git(["fetch", "origin", "main"], cwd=REPO_DIR)
+        if from_main:
+            run_git(["worktree", "add", "-B", branch_name, wt_dir, "origin/main"], cwd=REPO_DIR)
+        else:
+            try:
+                run_git(["fetch", "origin", branch_name], cwd=REPO_DIR)
+                run_git(["worktree", "add", "-B", branch_name, wt_dir, f"origin/{branch_name}"], cwd=REPO_DIR)
+            except subprocess.CalledProcessError:
+                run_git(["worktree", "add", "-B", branch_name, wt_dir, "origin/main"], cwd=REPO_DIR)
+
+        run_git(["config", "user.name", "Trashcom Bot"], cwd=wt_dir)
+        run_git(["config", "user.email", "bots@trashcom.local"], cwd=wt_dir)
+
+    return wt_dir
+
+
+def cleanup_worktree(branch_name: str):
+    """Removes a branch's worktree after its PR is merged or abandoned."""
+    wt_dir = _worktree_path(branch_name)
+    with _WORKTREE_ADMIN_LOCK:
+        if os.path.exists(wt_dir):
+            subprocess.run(["git", "worktree", "remove", "--force", wt_dir], cwd=REPO_DIR, capture_output=True)
+            shutil.rmtree(wt_dir, ignore_errors=True)
+        subprocess.run(["git", "worktree", "prune"], cwd=REPO_DIR, capture_output=True)
 
 
 def write_project_files(project_abs_dir: str, files_map: dict, project_rel_dir: str):
     for rel_path, content in files_map.items():
-        # Guard against malformed LLM keys containing newlines, quotes, colons, or >120 chars
         if (
             not isinstance(rel_path, str)
             or not isinstance(content, str)
@@ -58,37 +147,49 @@ def write_project_files(project_abs_dir: str, files_map: dict, project_rel_dir: 
         ):
             raise ValueError(f"Invalid filename key returned by LLM: {rel_path[:80]!r}")
 
-        # Strip accidental project_rel_dir prefix if the LLM included it
         clean_rel = rel_path.removeprefix(f"{project_rel_dir}/").lstrip("/")
-        full_path = os.path.join(project_abs_dir, clean_rel)
-        os.makedirs(os.path.dirname(full_path), exist_ok=True)
-        with open(full_path, "w", encoding="utf-8") as f:
-            f.write(content)
+        root = os.path.realpath(project_abs_dir)
+        dest = os.path.realpath(os.path.join(root, clean_rel))
+        if os.path.commonpath([root, dest]) != root or dest == root:
+            raise ValueError(f"Unsafe target path: {rel_path!r}")
+        os.makedirs(os.path.dirname(dest), exist_ok=True)
+        with open(dest, "w", encoding="utf-8") as fh:
+            fh.write(content)
 
 
-def apply_and_push_files(project_rel_dir: str, files_map: dict, branch_name: str, commit_msg: str) -> tuple[bool, str]:
-    """Writes files, stages them, and commits/pushes if changes exist. Returns (pushed, error_reason)."""
+def apply_and_push_files(
+    project_rel_dir: str,
+    files_map: dict,
+    branch_name: str,
+    commit_msg: str,
+    work_dir: str | None = None,
+) -> tuple[bool, str]:
+    """Writes files, stages them in the branch worktree, and commits/pushes if changes exist."""
     if not files_map or not isinstance(files_map, dict):
         return False, "Output was empty or not a JSON dictionary mapping filenames to file contents."
 
-    project_abs_dir = os.path.join(REPO_DIR, project_rel_dir)
+    repo_root = work_dir or _worktree_path(branch_name)
+    project_abs_dir = os.path.join(repo_root, project_rel_dir)
     try:
         write_project_files(project_abs_dir, files_map, project_rel_dir)
     except ValueError as e:
         return False, f"{e}. Use ONLY bare filenames like 'main.py' or 'test_main.py' as JSON keys."
 
-    run_git(["add", project_rel_dir])
-    status = subprocess.check_output(["git", "status", "--porcelain"], cwd=REPO_DIR, text=True).strip()
+    # git add/status/commit happen in the isolated worktree (no lock needed!)
+    run_git(["add", project_rel_dir], cwd=repo_root)
+    status = subprocess.check_output(["git", "status", "--porcelain"], cwd=repo_root, text=True, timeout=15).strip()
     if not status:
         return False, "You returned identical files with zero changes."
 
-    run_git(["commit", "-m", commit_msg])
-    run_git(["push", "--force", "origin", branch_name])
+    run_git(["commit", "-m", commit_msg], cwd=repo_root)
+
+    # Serialize network push to avoid packfile/ref lock contention
+    with _WORKTREE_ADMIN_LOCK:
+        run_git(["push", "--force", "origin", branch_name], cwd=repo_root)
     return True, ""
 
 
 def _trim_python_source(src: str, max_lines: int = 180) -> str:
-    """Keeps source concise and drops duplicate/excess trailing functions if a file ballooned."""
     lines = src.splitlines()
     if len(lines) <= max_lines:
         return src
@@ -107,7 +208,7 @@ def _trim_python_source(src: str, max_lines: int = 180) -> str:
                 seen_names.add(node.name)
 
             chunk = "\n".join(lines[node.lineno - 1 : node.end_lineno])
-            chunk_len = (node.end_lineno - node.lineno + 1)
+            chunk_len = node.end_lineno - node.lineno + 1
             if total_lines + chunk_len > max_lines and kept_chunks:
                 kept_chunks.append(f"# ... [truncated {len(lines) - last_end} excess lines] ...")
                 break
@@ -120,10 +221,11 @@ def _trim_python_source(src: str, max_lines: int = 180) -> str:
         return "\n".join(lines[:max_lines]) + f"\n# ... [truncated {len(lines) - max_lines} lines] ..."
 
 
-def run_pytest(project_rel_dir: str) -> tuple[bool, str]:
-    abs_dir = os.path.join(REPO_DIR, project_rel_dir)
+def run_pytest(project_rel_dir: str, work_dir: str = REPO_DIR) -> tuple[bool, str]:
+    abs_dir = os.path.join(work_dir, project_rel_dir)
+    if not os.path.isdir(abs_dir):
+        return False, f"Project directory `{project_rel_dir}` does not exist."
 
-    # 1. Fast-fail syntax check (<50ms) before invoking pylint/pytest
     for root, _, files in os.walk(abs_dir):
         for fname in sorted(files):
             if fname.endswith(".py"):
@@ -145,20 +247,22 @@ def run_pytest(project_rel_dir: str) -> tuple[bool, str]:
                             return False, f"Duplicate function `{node.name}` in {os.path.relpath(fpath, abs_dir)}—remove repeated definitions."
                         seen_funcs.add(node.name)
 
-    # 2. Static error check
-    lint = subprocess.run(
-        ["pylint", "-E", "."],
-        cwd=abs_dir,
-        env={**os.environ, "PYTHONPATH": abs_dir},
-        capture_output=True,
-        text=True,
-        timeout=30,
-    )
+    try:
+        lint = subprocess.run(
+            ["pylint", "-E", "."],
+            cwd=abs_dir,
+            env={**os.environ, "PYTHONPATH": abs_dir},
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+    except subprocess.TimeoutExpired:
+        return False, "pylint -E timed out after 30s."
+
     if lint.returncode != 0:
         lint_out = (lint.stdout + "\n" + lint.stderr).strip()
         return False, f"pylint -E failed:\n{lint_out[-1200:]}"
 
-    # 3. Unit tests
     try:
         res = subprocess.run(
             ["pytest", "-v"],
@@ -171,9 +275,9 @@ def run_pytest(project_rel_dir: str) -> tuple[bool, str]:
         combined = res.stdout + res.stderr
         if res.returncode == 5:
             return False, (
-                "pytest collected 0 tests (exit code 5). You MUST create `test_main.py` "
-                f"with `def test_...():` functions.\n{combined}"
-            )
+                "pytest collected 0 tests (exit code 5). You MUST create test_main.py "
+                f"with def test_...(): functions.\n{combined}"
+             )
         return res.returncode == 0, combined
     except subprocess.TimeoutExpired as e:
         out = (e.stdout or b"").decode(errors="replace") if isinstance(e.stdout, bytes) else (e.stdout or "")
@@ -210,40 +314,47 @@ def get_latest_pr_feedback(repo, pr_number: int) -> str:
 
 
 def merge_pr_and_sync_main(pr):
-    for _ in range(10):
-        pr.update()
-        if pr.mergeable is not None:
-            break
-        time.sleep(1.0)
+    """Serializes PR merges to main and cleans up the branch's worktree."""
+    branch_name = pr.head.ref
+    with _MERGE_LOCK:
+        for _ in range(10):
+            pr.update()
+            if pr.mergeable is not None:
+                break
+            time.sleep(1.0)
 
-    if pr.mergeable is False:
-        raise RuntimeError(f"PR #{pr.number} has merge conflicts (mergeable_state={pr.mergeable_state}).")
+        if pr.mergeable is False:
+            raise RuntimeError(f"PR #{pr.number} has merge conflicts (mergeable_state={pr.mergeable_state}).")
 
-    for attempt in range(3):
-        try:
-            pr.merge(merge_method="squash")
-            break
-        except GithubException as e:
-            if e.status == 405 and attempt < 2:
-                time.sleep(2.0)
-                pr.update()
-                continue
-            raise
+        for attempt in range(3):
+            try:
+                pr.merge(merge_method="squash")
+                break
+            except GithubException as e:
+                if e.status == 405 and attempt < 2:
+                    time.sleep(2.0)
+                    pr.update()
+                    continue
+                raise
 
-    run_git(["fetch", "origin", "main"])
-    run_git(["checkout", "-B", "main", "origin/main"])
+        with _WORKTREE_ADMIN_LOCK:
+            run_git(["fetch", "origin", "main"], cwd=REPO_DIR)
+            run_git(["checkout", "-B", "main", "origin/main"], cwd=REPO_DIR)
+
+    cleanup_worktree(branch_name)
 
 
 def get_git_summary() -> str:
     """Returns a one-line summary of current branch and latest commit for live studio context."""
-    if not os.path.exists(f"{REPO_DIR}/.git"):
-        return ""
-    try:
-        branch = subprocess.check_output(["git", "branch", "--show-current"], cwd=REPO_DIR, text=True).strip()
-        last_commit = subprocess.check_output(["git", "log", "-1", "--oneline"], cwd=REPO_DIR, text=True).strip()
-        return f"Git Repo ({GITHUB_REPO}): current branch `{branch}`, latest commit `{last_commit}`"
-    except Exception:
-        return ""
+    with _WORKTREE_ADMIN_LOCK:
+        if not os.path.exists(f"{REPO_DIR}/.git"):
+            return ""
+        try:
+            branch = subprocess.check_output(["git", "branch", "--show-current"], cwd=REPO_DIR, text=True).strip()
+            last_commit = subprocess.check_output(["git", "log", "-1", "--oneline"], cwd=REPO_DIR, text=True).strip()
+            return f"Git Repo ({GITHUB_REPO}): current branch `{branch}`, latest commit `{last_commit}`"
+        except Exception:
+            return ""
 
 
 def get_pr_feedback(repo, pr_number: int) -> str:
@@ -265,41 +376,14 @@ def infer_project_dir_from_pr(pr) -> str:
         parts = f.filename.split("/")
         if len(parts) >= 2 and parts[0] == "projects":
             return f"projects/{parts[1]}"
-    return "projects/passgen-ng"
-
-
-def ensure_repo_cloned():
-    os.makedirs("/workspace", exist_ok=True)
-
-    clean_repo = GITHUB_REPO.replace("https://github.com", "").strip("/")
-    remote_url = f"https://x-access-token:{GITHUB_TOKEN}@github.com/{clean_repo}.git"
-
-    if not os.path.exists(f"{REPO_DIR}/.git"):
-        if os.path.exists(REPO_DIR):
-            subprocess.run(["rm", "-rf", REPO_DIR], check=True)
-        subprocess.run(["git", "clone", remote_url, REPO_DIR], check=True)
-        run_git(["config", "user.name", "Trashcom Bot"])
-        run_git(["config", "user.email", "bots@trashcom.local"])
-    else:
-        run_git(["remote", "set-url", "origin", remote_url])
-
-
-def prepare_branch(branch_name: str, from_main: bool = False):
-    """Single-pass git sync: fetches once, resets cleanly, and checks out either a new branch from main or an existing remote branch."""
-    ensure_repo_cloned()
-    run_git(["reset", "--hard"])
-    run_git(["clean", "-fd"])
-    if from_main:
-        run_git(["fetch", "origin", "main"])
-        run_git(["checkout", "-B", "main", "origin/main"])
-        run_git(["checkout", "-B", branch_name])
-    else:
-        run_git(["fetch", "origin", branch_name])
-        run_git(["checkout", "-B", branch_name, f"origin/{branch_name}"])
+    m = re.match(r"^(?:feat|fix|chore)/([a-z0-9\-]+)-t\d+$", pr.head.ref or "")
+    return f"projects/{m.group(1)}" if m else "projects/custom-app"
 
 
 def read_project_files(project_abs_dir: str, include_docs: bool = False) -> str:
     """Reads .py files (and optionally README.md) in the project folder, trimmed at AST/line boundaries."""
+    if not os.path.isdir(project_abs_dir):
+        return "(No Python files yet)"
     chunks = []
     for root, _, files in os.walk(project_abs_dir):
         for fname in sorted(files):
@@ -316,10 +400,13 @@ def read_project_files(project_abs_dir: str, include_docs: bool = False) -> str:
     return "\n\n".join(chunks) if chunks else "(No Python files yet)"
 
 
-def run_git(args: list, cwd: str = REPO_DIR):
+def run_git(args: list, cwd: str = REPO_DIR, timeout: int = 30):
     try:
-        subprocess.run(["git"] + args, cwd=cwd, check=True, capture_output=True, text=True)
+        subprocess.run(["git"] + args, cwd=cwd, check=True, capture_output=True, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        print(f"[git timeout] {' '.join(args)} timed out after {timeout}s", flush=True)
+        raise
     except subprocess.CalledProcessError as e:
-        print(f"[git error] {' '.join(args)}:\n{e.stderr}")
+        print(f"[git error] {' '.join(args)}:\n{e.stderr}", flush=True)
         raise
 

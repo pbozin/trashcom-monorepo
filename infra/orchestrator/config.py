@@ -1,8 +1,10 @@
-import os
+from collections import deque
 import json
-import yaml
-from dotenv import load_dotenv
+import os
+import re
 import threading
+from dotenv import load_dotenv
+import yaml
 
 HISTORY_LOCK = threading.Lock()
 
@@ -12,7 +14,7 @@ OLLAMA_URL = os.getenv("CHAT_OLLAMA_URL")
 MODEL = os.getenv("CHAT_MODEL", "qwen2.5:3b")
 
 CODER_OLLAMA_URL = os.getenv("CODER_OLLAMA_URL")
-CODER_MODEL = os.getenv("CODER_MODEL", "qwen3-instruct-16k:4b" )
+CODER_MODEL = os.getenv("CODER_MODEL", "qwen3-instruct-16k:4b")
 
 MM_URL = os.getenv("MATTERMOST_URL")
 
@@ -45,9 +47,11 @@ SYSTEM_CODER = {
 
 PERSONAS = SYSTEM_CHAT
 
+
 def get_bot_by_role(role: str, default: str | None = None) -> str | None:
     """Finds whichever bot username holds the given role, or returns default."""
     return next((name for name, cfg in BOT_CONFIGS.items() if cfg.get("role") == role), default)
+
 
 ADMIN_BOT = get_bot_by_role("admin")
 DEV_BOT = get_bot_by_role("developer")
@@ -57,28 +61,38 @@ DEBUGGER_BOT = get_bot_by_role("debugger")
 
 def pick_responder(text: str) -> str:
     """Routes by explicit @mention first, then by matching bot skills, else falls back to admin."""
-    lower = text.lower()
     for name in BOT_CONFIGS:
-        if f"@{name}" in lower:
+        if re.search(rf"(?<!\w)@{re.escape(name)}\b", text, re.IGNORECASE):
             return name
     for name, cfg in BOT_CONFIGS.items():
-        if any(skill in lower for skill in cfg.get("skills", [])):
-            return name
+        for skill in cfg.get("skills", []):
+            if re.search(rf"\b{re.escape(skill)}\b", text, re.IGNORECASE):
+                return name
     return ADMIN_BOT
 
 
-shared_history = []
-dm_histories = {name: [] for name in BOT_CONFIGS}
+shared_history: deque[str] = deque(maxlen=50)
+dm_histories: dict[str, deque[str]] = {name: deque(maxlen=25) for name in BOT_CONFIGS}
+
 
 def add_history(speaker: str, text: str):
     with HISTORY_LOCK:
         shared_history.append(f"[{speaker}]: {text}")
-        if len(shared_history) > 50:
-            shared_history.pop(0)
+
+
+def get_recent_history(limit: int = 10) -> list[str]:
+    with HISTORY_LOCK:
+        return list(shared_history)[-limit:]
+
 
 def add_dm_history(bot_name: str, speaker: str, text: str):
     with HISTORY_LOCK:
-        dm_histories.setdefault(bot_name, []).append(f"[{speaker}]: {text}")
-        if len(dm_histories[bot_name]) > 25:
-            dm_histories[bot_name].pop(0)
+        if bot_name not in dm_histories:
+            dm_histories[bot_name] = deque(maxlen=25)
+        dm_histories[bot_name].append(f"[{speaker}]: {text}")
+
+
+def get_recent_dm_history(bot_name: str, limit: int = 20) -> list[str]:
+    with HISTORY_LOCK:
+        return list(dm_histories.get(bot_name, ()))[-limit:]
 
