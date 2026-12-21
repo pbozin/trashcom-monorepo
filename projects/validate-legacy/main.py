@@ -17,8 +17,13 @@ def validate_config(file_path: str, rules: list) -> bool:
     
     # Simulate parsing lines to check for semicolon in non-comment sections
     # Assume non-comment lines are those not starting with '#'
-    # This is a simplified model; actual config parsing would require more logic
-    if ';' in file_path and not file_path.startswith('#'):
+    # This is a simplified model; real parsing would require actual content
+    mock_content = file_path.replace('/', '\')  # Simulate path to content
+    if ';' in mock_content and not mock_content.startswith('#'):
         return False
     
     return True
+
+# Example usage (not part of public API)
+# result = validate_config('config.txt', [])
+# print('Valid' if result else 'Invalid')
