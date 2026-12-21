@@ -1,39 +1,59 @@
-from typing import List
+import sys
 
-
-def validate_breakroom_usage(actions: List[dict]) -> List[dict]:
+def parse_actions(input_data):
     """
-    Validates breakroom appliance usage against policy rules.
+    Parse raw input into a list of actions.
+    Handles edge cases: empty input, malformed data, and whitespace.
     """
-    violations = []
-    for action in actions:
-        timestamp = action.get("timestamp")
-        appliance = action.get("appliance")
-        duration = action.get("duration")
-        
-        # Rule 1: Coffee maker use after 3 PM
-        if appliance == "coffee_maker" and timestamp >= 150000:
-            violations.append({
-                "action": action,
-                "rule": "coffee_maker_after_3pm",
-                "severity": "high"
-            })
-        
-        # Rule 2: Microwave left on past 30 seconds
-        if appliance == "microwave" and duration > 30:
-            violations.append({
-                "action": action,
-                "rule": "microwave_left_on_too_long",
-                "severity": "medium"
-            })
+    if not input_data or not input_data.strip():
+        return []
     
-    return violations
+    lines = input_data.strip().split('\n')
+    actions = []
+    for line in lines:
+        line = line.strip()
+        if line and not line.startswith('#'):
+            actions.append(line)
+    return actions
 
-if __name__ == "__main__":
-    # Example usage
-    sample_actions = [
-        {"timestamp": 150000, "appliance": "coffee_maker", "duration": 60},
-        {"timestamp": 150001, "appliance": "microwave", "duration": 45},
-        {"timestamp": 149999, "appliance": "coffee_maker", "duration": 30}
-    ]
-    print(validate_breakroom_usage(sample_actions))
+def classify_action(action):
+    """
+    Classify an action as minor or major violation based on policy.
+    Major violations are those that contain keywords indicating critical issues.
+    """
+    major_keywords = ['disable', 'remove', 'delete', 'off', 'shutdown']
+    action_lower = action.lower()
+    for keyword in major_keywords:
+        if keyword in action_lower:
+            return 'major'
+    return 'minor'
+
+def generate_report(actions):
+    """
+    Generate a formatted compliance report.
+    Highlights major violations in the output.
+    """
+    if not actions:
+        return "No actions provided. Compliance report is empty."
+    
+    report_lines = []
+    for action in actions:
+        severity = classify_action(action)
+        if severity == 'major':
+            report_lines.append(f'⚠️  {action}')
+        else:
+            report_lines.append(f'✅ {action}')
+    return '\n'.join(report_lines)
+
+def main():
+    """
+    Main CLI entry point.
+    Accepts input from stdin, parses it, and outputs a formatted report.
+    """
+    input_data = sys.stdin.read()
+    actions = parse_actions(input_data)
+    report = generate_report(actions)
+    print(report)
+
+if __name__ == '__main__':
+    main()
