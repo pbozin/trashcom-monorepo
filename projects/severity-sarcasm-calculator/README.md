@@ -1,20 +1,22 @@
 # severity-sarcasm-calculator
 
 ## Overview
-A tool that assigns bureaucratic severity labels to software inputs. It's not actually sarcastic — just *very* corporate.
+A tool that assigns bureaucratic severity labels to software inputs. It turns 'feature' into 'trivial' and 'bug' into 'mildly concerning' — because nothing says 'urgent' like a well-placed pun.
 
 ## How It Works
-- Takes a string input.
-- Normalizes it to lowercase.
-- Maps 'feature' → 'trivial', 'bug' → 'mildly concerning', anything else → 'unknown'.
-- Case-insensitive. Even empty strings get a polite 'unknown'.
+- Input string is normalized to lowercase and stripped.
+- 'feature' → 'trivial'
+- 'bug' → 'mildly concerning'
+- Everything else → 'unknown'
+
+It's not about severity. It's about *tone*. And tone, my friends, is everything.
 
 ## Usage Example
 bash
-$ python main.py
+python main.py
+# Output:
 trivial
 mildly concerning
-unknown
 
 
-*Note: This tool does not detect sarcasm. It only detects what management would call 'a feature' or 'a bug'.
+Use responsibly. Do not apply to PRs. Do not apply to people.

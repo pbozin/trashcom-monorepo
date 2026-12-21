@@ -11,4 +11,3 @@ if __name__ == '__main__':
     # Example usage
     print(map_severity('feature'))
     print(map_severity('bug'))
-    print(map_severity('something else'))
