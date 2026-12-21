@@ -1,7 +1,6 @@
 import pytest
 from main import map_risk_to_sarcasm
 
-
 @pytest.mark.parametrize("risk_score,expected", [
     (1, "Minor: This task is clearly a masterpiece of chaos."),
     (10, "Minor: This task is clearly a masterpiece of chaos."),
@@ -17,7 +16,6 @@ def test_map_risk_to_sarcasm(risk_score, expected):
     result = map_risk_to_sarcasm(risk_score)
     assert result == expected
 
-
 @pytest.mark.parametrize("invalid_score", [
     0,
     101,
@@ -29,7 +27,6 @@ def test_map_risk_to_sarcasm(risk_score, expected):
 def test_invalid_input(invalid_score):
     with pytest.raises(ValueError):
         map_risk_to_sarcasm(invalid_score)
-
 
 if __name__ == "__main__":
     # Example usage
