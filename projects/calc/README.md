@@ -1,17 +1,25 @@
 # calc
 
 ## Overview
-A minimal, battle-tested calculator with four operations: add, subtract, multiply, and divide. Zero fluff. Zero excuses. Just math.
+A minimal, battle-tested calculator with core arithmetic operations. Built for clarity, not flair. Does not support scientific functions, exponents, or emotional support.
 
 ## How It Works
-- `add`, `subtract`, `multiply` perform basic arithmetic.
-- `divide` returns a float unless `b` is zero, in which case it raises `ValueError` with a polite but firm message.
+- Accepts two numbers and an operation choice (add, subtract, multiply, divide).
+- Performs the selected operation.
+- Prevents division by zero with explicit error handling.
+- Gracefully handles invalid inputs and unexpected errors.
 
 ## Usage Example
-python
->>> add(2, 3)
-5
->>> divide(6, 2)
-3.0
->>> divide(5, 0)
-ValueError: Cannot divide by zero
+
+$ python main.py
+Welcome to the Calculator!
+
+Enter first number: 4
+Enter second number: 2
+Choose an operation:
+1. Add
+2. Subtract
+3. Multiply
+4. Divide
+Enter choice (1-4): 3
+Result: 8.0
