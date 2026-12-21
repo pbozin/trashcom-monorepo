@@ -53,3 +53,11 @@ def test_validate_breakroom_usage():
     expected = []
     result = validate_breakroom_usage(actions)
     assert result == expected
+
+    # New test case: Coffee maker with None duration
+    actions = [
+        {"timestamp": 150000, "appliance": "coffee_maker", "duration": None}
+    ]
+    expected = []
+    result = validate_breakroom_usage(actions)
+    assert result == expected
