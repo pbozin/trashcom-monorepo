@@ -24,4 +24,4 @@ def jargonify(sentence: str) -> str:
             ]
             transformed_words.append(random.choice(patterns))
     
-    return ' '.join(transformed
+    return ' '.join(transformed_words)
