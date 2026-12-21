@@ -1,5 +1,6 @@
 from typing import List
 
+
 def validate_breakroom_usage(actions: List[dict]) -> List[dict]:
     """
     Validates breakroom appliance usage against policy rules.

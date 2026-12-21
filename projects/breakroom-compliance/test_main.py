@@ -41,6 +41,22 @@ from main import validate_breakroom_usage
                     "severity": "medium"
                 }
             ]
+        ),
+        (
+            [],
+            []
+        ),
+        (
+            [
+                {"timestamp": 150000, "appliance": "unknown", "duration": 60}
+            ],
+            []
+        ),
+        (
+            [
+                {"timestamp": 150000, "appliance": "coffee_maker", "duration": None}
+            ],
+            []
         )
     ]
 )
