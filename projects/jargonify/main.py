@@ -37,7 +37,7 @@ def jargonify(sentence: str) -> str:
                 f'a non-blocking, asynchronous component of {word}',
                 f'facilitated by the end-to-end pipeline of {word}',
                 f'orchestrated via the {word} fabric',
-                f'as part of the {word} ecosystem',",
+                f'as part of the {word} ecosystem',
             ]
             jargonified.append(random.choice(patterns))
     
