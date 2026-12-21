@@ -12,7 +12,6 @@ def analyze_breakroom_mentions(text: str) -> dict:
     reference_count = len(matches)
     
     # Score calculation: 8 points for any mention of 'breakroom appliance'
-    # This ensures full policy weight is applied when the phrase is present
     score = 8 if reference_count > 0 else 0
     
     # Clean text: remove all instances of 'breakroom appliance'
