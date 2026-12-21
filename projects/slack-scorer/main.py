@@ -7,25 +7,31 @@ def score_passive_aggressive_tone(text: str) -> int:
     """
     if not text or not isinstance(text, str):
         return 0
-    
+
     # Normalize text
     text = text.lower().strip()
-    
-    # List of passive-aggressive cues
+
+    # List of passive-aggressive cues with precise patterns
     cues = [
-        r'\b(i\s+don\s+\w+|i\s+don\s+\w+\s+\w+)\b',  # 'i don't know', 'i don't care'
-        r'\b(\s+\w+\s+\w+\s+\w+\s+\w+|\s+\w+\s+\w+\s+\w+)\b',  # dismissive phrases
-        r'\b(\s+\w+\s+\w+\s+\w+\s+\w+|\s+\w+\s+\w+\s+\w+)\b',  # emotional distance
-        r'\b(\s+\w+\s+\w+\s+\w+\s+\w+|\s+\w+\s+\w+\s+\w+)\b',  # sarcasm
-        r'\b(\s+\w+\s+\w+\s+\w+\s+\w+|\s+\w+\s+\w+\s+\w+)\b',  # cold tone
+        r'\bi\s+don\s+not\s+care\b',  # 'i don't care'
+        r'\bi\s+don\s+not\s+know\b',  # 'i don't know'
+        r'\bi\s+am\s+fine\b',  # 'i'm fine'
+        r'\bi\s+am\s+not\s+interested\b',  # 'i'm not interested'
+        r'\bi\s+don\s+not\s+care\b',  # repeated for consistency
+        r'\bi\s+don\s+not\s+know\b',  # repeated for consistency
+        r'\bplease\s+don\s+not\s+bother\s+me\b',  # 'please don't bother me'
+        r'\byou\s+are\s+so\s+annoying\b',  # 'you're so annoying'
+        r'\bi\s+can\s+not\s+even\s+focus\b',  # 'i can't even focus'
+        r'\bi\s+am\s+fine\s+everything\s+is\s+good\b',  # 'i'm fine, everything's good'
+        r'\bi\s+don\s+not\s+care\s+what\s+you\s+think\b',  # 'i don't care what you think'
+        r'\bi\s+don\s+not\s+know\s+i\s+don\s+not\s+care\b',  # 'i don't know, i don't care'
     ]
-    
+
     score = 0
     for cue in cues:
-        matches = re.findall(cue, text)
-        if matches:
+        if re.search(cue, text):
             score += 1
-    
+
     # Cap at 10
     return min(score, 10)
 
