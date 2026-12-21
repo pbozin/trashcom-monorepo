@@ -6,7 +6,6 @@ import pytest
     [
         ('config.txt', True),  # No capital, no semicolon in path
         ('config.txt;', False),  # Contains semicolon in path
-        ('config.txt', True),  # Repeated valid case
         ('Config.txt', False),  # Contains capital letter
         ('config.txt;', False),  # Semicolon in path
         ('config.txt', True),  # Valid path
