@@ -2,7 +2,6 @@ import pytest
 
 from main import generate_delay_sequence
 
-
 @pytest.mark.parametrize("input_text,expected", [
     ("fix typo in comment", [
         "Minor rework: fix typo in comment", 
@@ -13,7 +12,7 @@ from main import generate_delay_sequence
     ("update documentation", [
         "Minor rework: update documentation", 
         "Moderate delay: Re-evaluate update documentation in next sprint.", 
-        "Major delay: Full freeze on update documentation until review.", ",
+        "Major delay: Full freeze on update documentation until review.", 
         "Full project freeze: All work on update documentation suspended.", 
     ]),
     ("", [
