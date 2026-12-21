@@ -1245,7 +1245,7 @@ def run_real_sprint(channel_id: str, project_slug: str, pitch: str):
 def claim_next_card(room_id: str):
     """Admin checks To-Do and orders @dave in #standup without moving cards himself."""
     with BOARD_LOCK:
-        if ACTIVE_WORK_COUNT() >= 2:
+        if ACTIVE_WORK_COUNT() > 0:
             return
 
         all_tasks = get_project_tasks()
