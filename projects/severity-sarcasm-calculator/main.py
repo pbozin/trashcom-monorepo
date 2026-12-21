@@ -10,5 +10,4 @@ def map_severity(input_string: str) -> str:
 if __name__ == '__main__':
     # Example usage
     print(map_severity('feature'))
-    print(map_severity('bug'))
-    print(map_severity('something else'))
+    print(map_se
