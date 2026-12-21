@@ -6,17 +6,17 @@ def analyze_breakroom_text(text: str) -> dict:
     """
     # Define the key phrase that triggers a full policy reference
     pattern = r'breakroom appliance'  # Case-sensitive, exact match
-    
+
     # Count occurrences of the phrase
     matches = re.findall(pattern, text, re.IGNORECASE)
-    
+
     # Score logic: each mention of 'breakroom appliance' contributes 1 point
     # Maximum score is 10, but we cap it at 10
     score = min(10, len(matches) * 1)
-    
+
     # Clean text: remove all instances of 'breakroom appliance'
     cleaned_text = re.sub(pattern, '', text, flags=re.IGNORECASE)
-    
+
     return {
         'score': score,
         'cleaned_text': cleaned_text
