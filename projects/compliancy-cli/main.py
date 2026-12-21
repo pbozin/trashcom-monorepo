@@ -45,5 +45,7 @@ def detect_habits(log_file_path: str) -> Dict[str, List[Dict[str, str]]]:
     yes_matches = re.findall(yes_pattern, log_content)
     for match in yes_matches:
         violations['Critical'].append({
-            'code': 'VC-YE-0_02',
-            'description': f'Space after 
+            'code': 'VC-YE-002',
+            'description': f'Space after yes found: {match}',
+            'severity': 'Critical'
+        })
