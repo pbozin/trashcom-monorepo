@@ -326,8 +326,6 @@ def ask_bot(
         "keep_alive": -1,
         "options": {
             "temperature": float(temp),
-            "repeat_penalty": 1.15,
-            "repeat_last_n": 128,
         },
     }
     if use_coder and not coder_plaintext:
@@ -630,8 +628,8 @@ def debug_blocking_ticket(channel_id: str, ticket_id: int):
 
         post_pr_and_ticket_note(pr_obj, ticket_id, f"### Root-Cause Analysis by @{DEBUGGER_BOT}\n{root_cause}")
 
-        #updated_desc = f"{desc}\n\n---\n### Debugger Fix Instructions (@{DEBUGGER_BOT})\n{root_cause}"
-        #update_ticket(ticket_id, title, updated_desc, done=False)
+        updated_desc = f"{desc}\n\n---\n### Debugger Fix Instructions (@{DEBUGGER_BOT})\n{root_cause}"
+        update_ticket(ticket_id, title, updated_desc, done=False)
 
         with BOARD_LOCK:
             DISPATCHED_TICKETS.discard(ticket_id)
