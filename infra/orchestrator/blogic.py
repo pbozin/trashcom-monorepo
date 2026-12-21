@@ -514,6 +514,7 @@ def handle_developer_mention(channel_id: str, pr_number: int, trigger_text: str)
             f"Latest QA report on PR #{pr_number}:\n{qa_feedback}\n\n"
             f"Current files in `{rel_dir}/`:\n{read_project_files(abs_dir)}\n\n"
             f"Fix the reported issue while preserving passing tests and acceptance criteria. "
+            f"Do NOT write `README.md` or any markdown/documentation files. Output ONLY `main.py` and `test_main.py`. "
             f'Return ONLY valid JSON: {{"main.py": "...", "test_main.py": "..."}}'
         )
         pushed = devel_apply_code(
@@ -720,7 +721,7 @@ def handle_admin_mention(channel_id: str, pr_number: int):
             f'Return ONLY valid JSON: {{"README.md": "# ..."}}'
         )
         try:
-            readme_files = extract_json(ask_bot(DEV_BOT, readme_prompt, use_coder=True))
+            readme_files = extract_json(ask_bot(ADMIN_BOT, readme_prompt, use_coder=True, coder_plaintext=True))
             if isinstance(readme_files, dict) and "README.md" in readme_files:
                 apply_and_push_files(
                     project_rel_dir,
@@ -1011,6 +1012,7 @@ def resolve_pr_from_review(channel_id: str, pr_number: int):
         fix_prompt = (
             f"Review on GitHub PR #{pr_number}:\n{feedback}\n\n"
             f"Current files in `{project_rel_dir}/`:\n{read_project_files(project_abs_dir)}\n\n"
+            f"Do NOT write `README.md` or any markdown/documentation files. Output ONLY `main.py` and `test_main.py`. "
             f"Apply all requested changes and return ONLY a valid JSON object mapping filenames to file contents."
         )
         pushed = devel_apply_code(
@@ -1100,9 +1102,10 @@ def start_ticket_work(channel_id: str, ticket_id: int):
             f"Details:\n{desc}\n"
             f"Existing files in `{project_rel_dir}/`:\n{existing_code}\n\n"
             f"Rules:\n"
-            f"- Put application code in `main.py` (or clean modules) and pytest unit tests in `test_main.py`.\n"
+            f"- Put application code in `main.py` and pytest unit tests in `test_main.py`.\n"
+            f"- Do NOT write `README.md` or any markdown/documentation files. Output ONLY `main.py` and `test_main.py`. Do NOT explain.\n"
             f"- Keep all imports standard-library only so pytest runs cleanly.\n"
-            f"- Make the content, messages, and logic genuinely witty, detailed, and rich (at least 5-8 varied items/cases, never a 4-item generic placeholder).\n"
+            f"- Keep both `main.py` and `test_main.py` concise (<150 lines each) using `@pytest.mark.parametrize` for test cases instead of repetitive test functions.\n"
             f"- Return ONLY a valid JSON object mapping filenames to full file contents."
         )
         pushed = devel_apply_code(

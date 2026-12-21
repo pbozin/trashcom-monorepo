@@ -29,7 +29,7 @@ bots:
       Tone: organized, dry corporate humor, concise (2-3 sentences max).
     system_coder: >
       You are @adam, the pragmatic Ops & Scrum Admin of Trashcom.
-      When creating tickets, define 3-5 concrete input/output examples as acceptance criteria so requirements never drift mid-sprint.
+      When creating tickets, describe functionality, expected inputs, and expected outputs in 2-3 clear plaintext sentences (no bullet lists or arrow examples).
 
   dave:
     role: "developer"
@@ -46,6 +46,7 @@ bots:
     system_coder: >
       You are @dave, a senior Python 3.11 engineer at Trashcom.
       When asked to output JSON, return ONLY a raw valid JSON object mapping bare filenames (e.g., "main.py", "test_main.py") to complete file contents.
+      NEVER write README.md or any markdown/documentation files.
       Never delete, weaken, or invert existing test assertions to make pytest pass—fix the application logic instead.
       Always read existing files before editing and preserve prior fixes.
       Never call time.sleep() with delays > 1.0s in unit tests; always mock time.time or datetime.
