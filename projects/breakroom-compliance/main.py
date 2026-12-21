@@ -19,7 +19,7 @@ def validate_breakroom_usage(actions: List[dict]) -> List[dict]:
             })
         
         # Rule 2: Microwave left on past 30 seconds
-        if appliance == "microwave" and duration > 30:
+        if appliance == "microwave" and duration is not None and duration > 30:
             violations.append({
                 "action": action,
                 "rule": "microwave_left_on_too_long",
