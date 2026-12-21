@@ -2,6 +2,7 @@ import pytest
 import sys
 from io import StringIO
 
+
 def test_validate_breakroom_usage(actions, expected):
     from main import parse_actions, classify_action, generate_report
     
@@ -17,7 +18,8 @@ def test_validate_breakroom_usage(actions, expected):
     else:
         assert result == '\n'.join(expected)
 
-@pytest.mark.parametrize("input_data,expected_output", [
+@
+pytest.mark.parametrize("input_data,expected_output", [
     ("enable firewall\nconfigure router\nremove backup", "✅ enable firewall\n✅ configure router\n⚠️  remove backup"),
     ("disable server\nstart service", "⚠️  disable server\n✅ start service"),
     ("", "No actions provided. Compliance report is empty."),
@@ -36,7 +38,8 @@ def test_generate_report(input_data, expected_output, mock_input):
     result = generate_report(parse_actions(input_data))
     assert result == expected_output
 
-@pytest.mark.parametrize("input_data,expected_output", [
+@
+pytest.mark.parametrize("input_data,expected_output", [
     ("", []),
     ("  \n  \n  # comment", []),
     ("invalid input\nwith spaces", []),
@@ -46,7 +49,8 @@ def test_parse_actions(input_data, expected_output):
     actions = parse_actions(input_data)
     assert actions == expected_output
 
-@pytest.mark.parametrize("action,expected_severity", [
+@
+pytest.mark.parametrize("action,expected_severity", [
     ('disable firewall', 'major'),
     ('enable service', 'minor'),
     ('remove backup', 'major'),
@@ -63,7 +67,8 @@ def test_classify_action(action, expected_severity):
 # We must ensure that actions with missing duration are not processed as valid actions
 # and that no rule is triggered for such cases
 
-@pytest.mark.parametrize("input_data,expected_output", [
+@
+pytest.mark.parametrize("input_data,expected_output", [
     ("coffee_maker, duration: None", []),
     ("coffee_maker, duration: 30", "✅ coffee_maker, duration: 30"),
     ("coffee_maker, duration: None\nstart system", []),

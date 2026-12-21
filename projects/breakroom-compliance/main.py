@@ -13,8 +13,16 @@ def parse_actions(input_data):
     for line in lines:
         line = line.strip()
         if line and not line.startswith('#'):
+            # Check if line contains a coffee_maker action with duration
+            if line.startswith('coffee_maker') and 'duration:' in line:
+                duration_part = line.split('duration:')
+                if len(duration_part) > 1:
+                    duration_value = duration_part[1].strip()
+                    if duration_value == 'None':
+                        continue  # Skip invalid duration
             actions.append(line)
     return actions
+
 
 def classify_action(action):
     """
@@ -27,6 +35,7 @@ def classify_action(action):
         if keyword in action_lower:
             return 'major'
     return 'minor'
+
 
 def generate_report(actions):
     """
@@ -44,6 +53,7 @@ def generate_report(actions):
         else:
             report_lines.append(f'✅ {action}')
     return '\n'.join(report_lines)
+
 
 def main():
     """
