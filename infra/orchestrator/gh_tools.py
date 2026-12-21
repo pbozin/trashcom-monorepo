@@ -8,6 +8,7 @@ import threading
 import time
 from config import GITHUB_REPO, GITHUB_TOKEN, REPO_DIR
 from github import Auth, Github, GithubException
+from urllib3.util.retry import Retry
 
 _THREAD_LOCAL = threading.local()
 _WORKTREE_ADMIN_LOCK = threading.RLock()  # Serializes git fetch/worktree/push metadata
@@ -17,6 +18,29 @@ WORKTREES_ROOT = "/workspace/worktrees"
 MENTION_RE = re.compile(r"(?<![\w.`])@([a-zA-Z0-9](?:[a-zA-Z0-9-]{0,37}[a-zA-Z0-9])?)\b")
 
 _BOOT_PRUNED = False
+
+
+def get_repo():
+    """Returns a thread-local PyGithub Repository object with real backoff on transient DNS/network blips."""
+    if not hasattr(_THREAD_LOCAL, "gh_client"):
+        retry_cfg = Retry(
+            total=5,
+            backoff_factor=1.0,
+            status_forcelist=[500, 502, 503, 504],
+            raise_on_status=False,
+        )
+        _THREAD_LOCAL.gh_client = Github(
+            auth=Auth.Token(GITHUB_TOKEN),
+            timeout=15,
+            retry=retry_cfg,
+        )
+    for attempt in range(4):
+        try:
+            return _THREAD_LOCAL.gh_client.get_repo(GITHUB_REPO)
+        except Exception:
+            if attempt == 3:
+                raise
+            time.sleep(2 ** attempt)  # 1s, 2s, 4s
 
 
 def prune_stale_worktrees():
@@ -65,13 +89,6 @@ def sanitize_github_mentions(text: str) -> str:
     for i in range(0, len(parts), 2):
         parts[i] = MENTION_RE.sub(r"`@\1`", parts[i])
     return "".join(parts)
-
-
-def get_repo():
-    """Returns a thread-local PyGithub Repository object."""
-    if not hasattr(_THREAD_LOCAL, "gh_client"):
-        _THREAD_LOCAL.gh_client = Github(auth=Auth.Token(GITHUB_TOKEN), timeout=15)
-    return _THREAD_LOCAL.gh_client.get_repo(GITHUB_REPO)
 
 
 def create_pr(repo, title: str, body: str, head: str, base: str = "main"):
