@@ -44,7 +44,7 @@ def rewrite_with_reduced_sarcasm(text: str) -> str:
         'actually': 'in fact',
         'seriously': 'indeed',
         'you know': 'I mean',
-        'right': 'yes',",
+        'right': 'yes',
         'dude': 'friend',
         'man': 'person'
     }

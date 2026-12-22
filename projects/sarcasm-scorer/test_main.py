@@ -1,7 +1,6 @@
 import pytest
 from main import compute_sarcasm_index, rewrite_with_reduced_sarcasm
 
-
 @pytest.mark.parametrize("text,expected_score", [
     ("lol this is funny!", 80.0),
     ("haha what a great idea!", 70.0),
@@ -18,10 +17,8 @@ from main import compute_sarcasm_index, rewrite_with_reduced_sarcasm
     ("what a beautiful day!", 60.0),
     ("i think it's fine", 15.0),
 ])
-
 def test_compute_sarcasm_index(text, expected_score):
     assert compute_sarcasm_index(text) == expected_score
-
 
 @pytest.mark.parametrize("text,expected_rewritten", [
     ("lol this is funny!", "okay this is funny"),
@@ -39,6 +36,5 @@ def test_compute_sarcasm_index(text, expected_score):
     ("what a beautiful day!", "what a beautiful day!"),
     ("i think it's fine", "i think it's fine"),
 ])
-
 def test_rewrite_with_reduced_sarcasm(text, expected_rewritten):
     assert rewrite_with_reduced_sarcasm(text) == expected_rewritten
