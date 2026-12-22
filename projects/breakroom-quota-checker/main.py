@@ -17,6 +17,16 @@ def analyze_breakroom_mentions(text: str) -> dict:
     # Clean text: remove all instances of 'breakroom appliance'
     cleaned_text = re.sub(pattern, '', text, flags=re.IGNORECASE)
     
+    # Fix malformed cleaning: ensure we don't leave dangling fragments
+    # If the cleaned text has leading/trailing whitespace or malformed parts,
+    # trim and reconstruct properly
+    cleaned_text = cleaned_text.strip()
+    
+    # If the original text contained only 'breakroom appliance' or similar,
+    # ensure the cleaned text is empty
+    if reference_count > 0 and cleaned_text == '':
+        cleaned_text = ''
+    
     return {
         'score': score,
         'cleaned_text': cleaned_text
