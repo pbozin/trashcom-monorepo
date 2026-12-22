@@ -4,7 +4,7 @@ from main import translate_to_corporate_jargon
 @pytest.mark.parametrize("input_text,expected_output", [
     ('i need help', 'We may consider the possibility of reallocating resources for this initiative.'),
     ('can you do that', 'This request is currently under evaluation by the appropriate stakeholders.'),
-    ('it doesn't work', 'The functionality appears to be experiencing an unforeseen deviation from expected performance.'),
+    ('it doesn’t work', 'The functionality appears to be experiencing an unforeseen deviation from expected performance.'),
     ('i’m sorry', 'A regrettable circumstance has been identified, and corrective action is being pursued.'),
     ('please', 'In accordance with established protocols, this matter will be addressed at the appropriate level.'),
     ('thank you', 'This interaction is duly acknowledged and will be logged for future reference.'),
