@@ -10,7 +10,7 @@ from main import jargonify
     ("", "Error: Input too short or empty."),
     ("a small one", "an small one"),
     ("with to in by", "using for in via"),
-    ("a cat and a dog", "an cat plus an dog"),",
+    ("a cat and a dog", "an cat plus an dog"),
     ("the cat is with a dog", "said cat equals using an dog")
 ])
 

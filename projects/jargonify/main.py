@@ -3,7 +3,7 @@ import sys
 def jargonify(sentence: str) -> str:
     if not sentence or len(sentence.strip()) <= 2:
         return 'Error: Input too short or empty.'
-    
+
     # Replace common words with jargon equivalents
     replacements = {
         'the': 'said',
@@ -20,7 +20,7 @@ def jargonify(sentence: str) -> str:
         'at': 'at',
         'with': 'using'
     }
-    
+
     words = sentence.split()
     jargon_words = []
     for word in words:
@@ -29,7 +29,7 @@ def jargonify(sentence: str) -> str:
             jargon_words.append(replacements[clean_word])
         else:
             jargon_words.append(word)
-    
+
     return ' '.join(jargon_words)
 
 
@@ -38,7 +38,7 @@ def main():
         sentence = sys.argv[1]
     else:
         sentence = input('Enter a sentence: ')
-    
+
     try:
         result = jargonify(sentence)
         print(result)
