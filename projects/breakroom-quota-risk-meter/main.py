@@ -5,8 +5,8 @@ def calculate_risk_tier(minutes_spent: int, items_consumed: int) -> tuple[str, s
     # Base risk level based on minutes spent
     base_risk = min(5, (minutes_spent // 15) + 1)
 
-    # Adjust based on items consumed
-    item_multiplier = min(3, items_consumed // 2)
+    # Adjust based on items consumed only if items consumed > 0
+    item_multiplier = min(3, items_consumed // 2) if items_consumed > 0 else 0
     adjusted_risk = min(5, base_risk + item_multiplier)
 
     # Map risk tier to message
