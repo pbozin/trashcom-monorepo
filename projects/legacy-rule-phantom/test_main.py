@@ -1,5 +1,6 @@
 import pytest
 from main import validate_config_file
+import os
 
 @pytest.mark.parametrize("file_path,expected", [
     ("config.txt", "Success: Configuration file validated successfully."),
