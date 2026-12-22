@@ -13,9 +13,9 @@ from main import transform_to_corporate_jargon
     ("it will take time", "a phased recovery strategy is being implemented to ensure minimal disruption"),
     ("we are done", "all remediation activities have been completed and the system is now in a healthy state"),
     ("no one knows", "the root cause remains unverified and is currently under investigation"),
-    ("something went wrong", "a critical failure has been observed in the production environment"),
+    ("something went wrong", "a critical incident has been detected and requires immediate action to prevent cascading failure"),
     ("we need to act", "an immediate, cross-functional escalation is required to mitigate the systemic failure"),
-    ("this is broken", "a critical failure has been observed in the production environment"),
+    ("this is broken", "a critical incident has been detected and requires immediate action to prevent cascading failure"),
 ])
 def test_transform_to_corporate_jargon(input_sentence, expected_output):
     result = transform_to_corporate_jargon(input_sentence)
