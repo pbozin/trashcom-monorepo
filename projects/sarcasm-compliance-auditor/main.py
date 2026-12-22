@@ -6,7 +6,7 @@ def detect_sarcasm(text: str) -> list:
     Returns a list of detected sarcastic phrases with severity 'Critical'.
     """
     sarcastic_patterns = [
-        r'\b(i\s+am\s+not|im\s+not|i\s+am\s+not)\b',  # 'I am not' or 'I'm not'
+        r'\b(i\s+am\s+not|im\s+not|i\s+am\s+not)\b',  # 'I am not' or 'I\'m not'
         r'\b(what\s+an\s+absurd|what\s+a\s+ridiculous)\b',  # 'What an absurd'
         r'\b(oh\s+come\s+on|come\s+on)\b',  # 'Oh come on'
         r'\b(seriously|really)\s+\w+\s+\w+\s+\w+',  # 'Seriously' followed by three words
@@ -29,12 +29,12 @@ def detect_sarcasm(text: str) -> list:
                     'phrase': phrase,
                     'severity': 'Critical'
                 })
-            elif phrase == 'Seriously' and 'seriously' in text and 'what's' in text:
+            elif phrase == 'Seriously' and 'seriously' in text and 'what\'s' in text:
                 detected.append({
                     'phrase': phrase,
                     'severity': 'Critical'
                 })
-            elif phrase == 'I have no idea' and 'what's' in text:
+            elif phrase == 'I have no idea' and 'what\'s' in text:
                 detected.append({
                     'phrase': phrase,
                     'severity': 'Critical'
@@ -44,7 +44,7 @@ def detect_sarcasm(text: str) -> list:
                     'phrase': phrase,
                     'severity': 'Critical'
                 })
-            elif phrase == 'Oh come on' and 'come on' in text and 'it's' in text:
+            elif phrase == 'Oh come on' and 'come on' in text and 'it\'s' in text:
                 detected.append({
                     'phrase': phrase,
                     'severity': 'Critical'
