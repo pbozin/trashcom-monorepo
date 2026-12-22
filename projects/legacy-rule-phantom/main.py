@@ -32,16 +32,8 @@ def validate_config_file(file_path: str) -> str:
     # Check if there's a line starting with 'BEGIN' and ending with 'END'
     lines = content.splitlines()
     for line in lines:
-        if line.strip().startswith('BEGIN') and line.strip().endswith('END'):
+        stripped = line.strip()
+        if stripped.startswith('BEGIN') and stripped.endswith('END'):
             return "Success: Configuration file validated successfully."
 
-    return f"Error: Missing file header indentation in file at path: {file_path}"
-
-# Entry point for CLI (not used in tests)
-if __name__ == "__main__":
-    import sys
-    if len(sys.argv) != 2:
-        print("Usage: python main.py <file_path>")
-        sys.exit(1)
-    result = validate_config_file(sys.argv[1])
-    print(result)
+    return f"Error: Missing file header indentation in file at path: {file_path}")

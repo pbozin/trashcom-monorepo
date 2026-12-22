@@ -4,7 +4,6 @@ import os
 
 @pytest.mark.parametrize("file_path,expected", [
     ("config.txt", "Success: Configuration file validated successfully."),
-    ("config.txt", "Success: Configuration file validated successfully."),
     ("non_config.txt", "Error: Missing file header indentation in file at path: non_config.txt"),
     ("config.txt", "Error: Missing file header indentation in file at path: config.txt"),
     ("missing_file.txt", "Error: Missing file header indentation in file at path: missing_file.txt"),
