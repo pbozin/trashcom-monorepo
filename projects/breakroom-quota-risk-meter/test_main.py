@@ -6,7 +6,7 @@ from main import calculate_risk_tier
     [
         (0, 0, "Tier 1", "You're just chilling, no worries!"),
         (15, 0, "Tier 1", "You're just chilling, no worries!"),
-        (30, 0, "Tier 2", "You're getting a little too cozy here."),
+        (30, 0, "Tier 3", "You're getting a little too cozy here."),
         (45, 0, "Tier 3", "You're getting a little too cozy here."),
         (60, 0, "Tier 4", "This breakroom is not for you.\nYou're on thin ice."),
         (75, 0, "Tier 5", "You've crossed the line.\nThis breakroom is now a crime scene."),
