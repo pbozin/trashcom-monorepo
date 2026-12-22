@@ -16,7 +16,10 @@ def search(query: str) -> list[str]:
         'https://example.com/search?q=python',
         'https://example.com/articles/python-programming',
         'https://example.com/blog/python-tutorial',
-        'https://example.com/search?q=python'
+        'https://example.com/search?q=machine+learning',
+        'https://example.com/articles/machine-learning-intro',
+        'https://example.com/search?q=api',
+        'https://example.com/docs/api-reference',
     ]
 
     return [url for url in mock_results if normalized_query in url.lower()]
