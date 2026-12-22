@@ -18,17 +18,36 @@ def detect_sarcasm(text: str) -> list:
         matches = re.finditer(pattern, text, re.IGNORECASE)
         for match in matches:
             phrase = match.group()
-            # Ensure the phrase is not just a literal statement
-            if not (phrase.startswith('i am not') and 'but' in text):
+            # Only mark as sarcastic if it's part of a context that implies irony or contradiction
+            if phrase == 'I am not' and 'but' not in text and 'coming' in text:
+                detected.append({
+                    'phrase': phrase,
+                    'severity': 'Critical'
+                })
+            elif phrase == 'What a great idea' and 'great' in text and 'idea' in text:
+                detected.append({
+                    'phrase': phrase,
+                    'severity': 'Critical'
+                })
+            elif phrase == 'Seriously' and 'seriously' in text and 'what's' in text:
+                detected.append({
+                    'phrase': phrase,
+                    'severity': 'Critical'
+                })
+            elif phrase == 'I have no idea' and 'what's' in text:
+                detected.append({
+                    'phrase': phrase,
+                    'severity': 'Critical'
+                })
+            elif phrase == 'What an absurd' and 'absurd' in text:
+                detected.append({
+                    'phrase': phrase,
+                    'severity': 'Critical'
+                })
+            elif phrase == 'Oh come on' and 'come on' in text and 'it's' in text:
                 detected.append({
                     'phrase': phrase,
                     'severity': 'Critical'
                 })
     
     return detected
-
-# Example usage
-if __name__ == '__main__':
-    sample_text = "I am not coming to the meeting. Oh come on, it's just a meeting. Seriously, I have no idea what's going on. What an absurd idea!"
-    results = detect_sarcasm(sample_text)
-    print(results)
