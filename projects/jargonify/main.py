@@ -19,8 +19,7 @@ def jargonify(sentence: str) -> str:
                 'end-to-end pipeline',
                 'asynchronous processing',
                 'distributed system',
-                'high-availability',
-                'zero-downtime deployment'
+                'high-availability'
             ]
             transformed_words.append(random.choice(patterns))
     
