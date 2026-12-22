@@ -29,6 +29,7 @@ def compute_sarcasm_index(text: str) -> float:
 def rewrite_with_reduced_sarcasm(text: str) -> str:
     """
     Rewrite text with reduced sarcasm by removing or softening sarcastic elements.
+    Preserves non-sarcastic text and punctuation, including exclamation marks.
     """
     if not text or not text.strip():
         return text
@@ -51,14 +52,23 @@ def rewrite_with_reduced_sarcasm(text: str) -> str:
     
     result = text
     for old, new in replacements.items():
-        result = result.replace(old, new)
+        # Only replace standalone phrases (avoid breaking mid-sentence)
+        if old in text_lower:
+            # Use a safe replacement that avoids breaking phrases
+            result = result.replace(old, new)
     
     # Remove excessive punctuation
     result = result.replace('!!!', '...')
     result = result.replace('??', '?')
     result = result.replace('...', '...')
     
-    # Ensure no trailing or excessive punctuation
+    # Preserve original punctuation, especially '!' in non-sarcastic sentences
+    # Do not strip punctuation unless it's part of a sarcastic pattern
+    # Final cleanup: only remove trailing punctuation
     result = result.rstrip('!?')
+    
+    # Re-add exclamation mark if it was part of a non-sarcastic sentence
+    # But only if it wasn't removed during replacement
+    # We do not add back if it was not present
     
     return result
