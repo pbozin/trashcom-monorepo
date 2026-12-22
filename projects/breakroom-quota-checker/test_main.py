@@ -9,7 +9,7 @@ def test_analyze_breakroom_mentions(input_text, expected_score, expected_cleaned
 @pytest.mark.parametrize("input_text,expected_score,expected_cleaned", [
     ('Breakroom appliance is broken.', 8, ''),
     ('The coffee maker is working fine.', 0, 'The coffee maker is working fine.'),
-    ('I need a microwave and a breakroom appliance.', 8, 'I need a microwave and '),
+    ('I need a microwave and a breakroom appliance.', 8, ''),
     ('No breakroom appliances here.', 0, 'No breakroom appliances here.'),
     ('A breakroom appliance is faulty.', 8, ''),
     ('Breakroom appliance', 8, ''),
