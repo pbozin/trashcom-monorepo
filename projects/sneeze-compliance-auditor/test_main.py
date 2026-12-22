@@ -1,0 +1,14 @@
+import pytest
+from main import analyze_sneezes
+
+@pytest.mark.parametrize("sneeze_data,expected", [
+    ("09:00 5.0\n09:05 3.0\n09:10 15.0", {"events":[{"timestamp":"09:00","duration":5.0,"rating":"minor"},{"timestamp":"09:05","duration":3.0,"rating":"minor"},{"timestamp":"09:10","duration":15.0,"rating":"critical"}],"summary":{"exceeds_three_per_hour":False}}),
+    ("10:00 2.0\n10:01 2.0\n10:02 2.0\n10:03 2.0\n10:04 2.0", {"events":[{"timestamp":"10:00","duration":2.0,"rating":"minor"},{"timestamp":"10:01","duration":2.0,"rating":"minor"},{"timestamp":"10:02","duration":2.0,"rating":"minor"},{"timestamp":"10:03","duration":2.0,"rating":"minor"},{"timestamp":"10:04","duration":2.0,"rating":"minor"}],"summary":{"exceeds_three_per_hour":False}}),
+    ("11:00 10.0\n11:01 10.0\n11:02 10.0\n11:03 10.0\n11:04 10.0\n11:05 10.0", {"events":[{"timestamp":"11:00","duration":10.0,"rating":"critical"},{"timestamp":"11:01","duration":10.0,"rating":"critical"},{"timestamp":"11:02","duration":10.0,"rating":"critical"},{"timestamp":"11:03","duration":10.0,"rating":"critical"},{"timestamp":"11:04","duration":10.0,"rating":"critical"},{"timestamp":"11:05","duration":10.0,"rating":"critical"}],"summary":{"exceeds_three_per_hour":True}}),
+    ("12:00 1.0\n12:01 1.0\n12:02 1.0\n12:03 1.0\n12:04 1.0\n12:05 1.0\n12:06 1.0\n12:07 1.0\n12:08 1.0\n12:09 1.0", {"events":[{"timestamp":"12:00","duration":1.0,"rating":"minor"},{"timestamp":"12:01","duration":1.0,"rating":"minor"},{"timestamp":"12:02","duration":1.0,"rating":"minor"},{"timestamp":"12:03","duration":1.0,"rating":"minor"},{"timestamp":"12:04","duration":1.0,"rating":"minor"},{"timestamp":"12:05","duration":1.0,"rating":"minor"},{"timestamp":"12:06","duration":1.0,"rating":"minor"},{"timestamp":"12:07","duration":1.0,"rating":"minor"},{"timestamp":"12:08","duration":1.0,"rating":"minor"},{"timestamp":"12:09","duration":1.0,"rating":"minor"}],"summary":{"exceeds_three_per_hour":True}}),
+    ("00:00 1.0\n00:01 1.0\n00:02 1.0\n00:03 1.0\n00:04 1.0\n00:05 1.0\n00:06 1.0\n00:07 1.0\n00:08 1.0\n00:09 1.0\n00:10 1.0", {"events":[{"timestamp":"00:00","duration":1.0,"rating":"minor"},{"timestamp":"00:01","duration":1.0,"rating":"minor"},{"timestamp":"00:02","duration":1.0,"rating":"minor"},{"timestamp":"00:03","duration":1.0,"rating":"minor"},{"timestamp":"00:04","duration":1.0,"rating":"minor"},{"timestamp":"00:05","duration":1.0,"rating":"minor"},{"timestamp":"00:06","duration":1.0,"rating":"minor"},{"timestamp":"00:07","duration":1.0,"rating":"minor"},{"timestamp":"00:08","duration":1.0,"rating":"minor"},{"timestamp":"00:09","duration":1.0,"rating":"minor"},{"timestamp":"00:10","duration":1.0,"rating":"minor"}],"summary":{"exceeds_three_per_hour":True}})
+])
+
+def test_analyze_sneezes(sneeze_data, expected):
+    result = analyze_sneezes(sneeze_data)
+    assert result == expected
