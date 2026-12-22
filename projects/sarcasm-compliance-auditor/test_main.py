@@ -19,6 +19,7 @@ test_cases = [
     ("Everything is fine. I am not sure.", []),
 ]
 
+@pytest.mark.parametrize("text,expected", test_cases)
 def test_detect_sarcasm(text, expected):
     result = detect_sarcasm(text)
     assert result == expected
