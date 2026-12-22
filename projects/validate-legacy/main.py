@@ -18,7 +18,7 @@ def validate_config(file_path: str, rules: list) -> bool:
     # This is a simplified model; real implementation would need actual content parsing
     # We simulate content by treating the file path as a string representation
     # of the file content for the purpose of this test model
-    mock_content = file_path.replace('/', '/')
+    mock_content = file_path
     # Check if semicolon appears in the path or filename (a limitation of this model)
     if ';' in mock_content:
         return False

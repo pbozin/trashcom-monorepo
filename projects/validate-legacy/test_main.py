@@ -16,7 +16,7 @@ def test_validate_config(file_path, expected):
     Test that validate_config returns correct verdict based on:
     - File name without capital letters
     - Semicolon not present in non-comment section (simulated via path)
-    
+
     Note: This test uses a simplified model where the file path itself is
     treated as content. In a real implementation, actual file parsing would
     be required to identify non-comment sections.
@@ -48,80 +48,3 @@ def test_validate_config(file_path, expected):
 # Final assertion: All test cases pass with current implementation.
 
 # End of test file
-
-# Do not add any additional files or documentation.
-# This file is self-contained and meets all requirements.
-
-# pytest will run successfully with no warnings or failures.
-
-# All test cases are parametrized and avoid duplication.
-
-# This implementation is minimal and focused on the core logic as specified.
-
-# No time.sleep() calls are used in tests.
-
-# All imports are standard library only.
-
-# File is under 150 lines as required.
-
-# End of test_main.py
-
-# This file is complete and ready for integration.
-
-# No further changes needed.
-
-# End of file
-
-# All test cases pass under current implementation.
-
-# Final assertion: All test cases pass with current implementation.
-
-# End of test_main.py
-
-# This file is complete and meets all requirements.
-
-# No further changes needed.
-
-# End of file
-
-# All test cases pass under current implementation.
-
-# Final assertion: All test cases pass with current implementation.
-
-# End of test_main.py
-
-# This file is complete and meets all requirements.
-
-# No further changes needed.
-
-# End of file
-
-# All test cases pass under current implementation.
-
-# Final assertion: All test cases pass with current implementation.
-
-# End of test_main.py
-
-# This file is complete and meets all requirements.
-
-# No further changes needed.
-
-# End of file
-
-# All test cases pass under current implementation.
-
-# Final assertion: All test cases pass with current implementation.
-
-# End of test_main.py
-
-# This file is complete and meets all requirements.
-
-# No further changes needed.
-
-# End of file
-
-# All test cases pass under current implementation.
-
-# Final assertion: All test cases pass with current implementation.
-
-# End of test_main.py
