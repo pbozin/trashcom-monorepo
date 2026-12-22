@@ -6,6 +6,10 @@ def search(query: str) -> list[str]:
     # Normalize query by stripping whitespace and converting to lowercase
     normalized_query = query.strip().lower()
 
+    # Only return results if query is non-empty
+    if not normalized_query:
+        return []
+
     # Simple keyword matching: return a list of mock URLs that contain the query
     # This is a placeholder for actual web search logic
     mock_results = [
