@@ -3,7 +3,7 @@ def get_sarcasm_verdict(risk_score: int) -> str:
     Maps a numeric risk score from 1 to 100 to a severity tier and generates a sarcastic verdict.
 
     Args:
-        risk_score (int): A numeric score between 1 and 10. If not in range or if it's a boolean (like True),
+        risk_score (int): A numeric score between 1 and 100. If not in range or if it's a boolean (like True),
                           a ValueError is raised.
 
     Returns:
