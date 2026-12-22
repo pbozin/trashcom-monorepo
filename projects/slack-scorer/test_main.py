@@ -1,8 +1,6 @@
+
 import pytest
 from main import score_tone
-
-def test_score_tone(text, expected):
-    assert score_tone(text) == expected
 
 @pytest.mark.parametrize("text,expected", [
     ("i don't care what you think, just go ahead and do it.", 3),
