@@ -18,11 +18,10 @@ def test_search(query, expected):
     ("machine learning", ["https://example.com/search?q=machine+learning", "https://example.com/articles/machine-learning-intro"]),
     ("api", ["https://example.com/search?q=api", "https://example.com/docs/api-reference"]),
 ])
-def test_search_non_empty(query):
+def test_search_non_empty(query, expected):
     result = search(query)
-    assert len(result) > 0 or query == "" or query == "  "
+    assert result == expected
 
-# Edge case: empty query
 @pytest.mark.parametrize("query,expected", [
     ("", []),
     ("  ", []),
