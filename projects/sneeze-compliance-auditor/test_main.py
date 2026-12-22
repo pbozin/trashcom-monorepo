@@ -36,5 +36,5 @@ def test_detect_sneeze_file_not_found(log_path, expected):
     """
     Test that function handles missing files gracefully.
     """
-    result = detect_sneeze_in_ log_path)
+    result = detect_sneeze_in_log(log_path)
     assert result == expected
