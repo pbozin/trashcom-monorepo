@@ -511,8 +511,12 @@ def handle_developer_mention(channel_id: str, pr_number: int, trigger_text: str)
         post_chat(DEV_BOT, channel_id, ack)
 
         ticket_ctx = build_ticket_context(tid)
-        ticket_notes = _format_relevant_ticket_comments(tid) if tid else ""
-        notes_block = f"\nTicket Comments & Feedback:\n{ticket_notes}\n" if ticket_notes else ""
+        raw_notes = _format_relevant_ticket_comments(tid) if tid else ""
+        notes_block = (
+            f"\nTicket Comments & Feedback:\n{raw_notes}\n"
+            if raw_notes and "### QA Failure" not in raw_notes
+            else ""
+        )
         qa_feedback = get_latest_qa_feedback(repo, pr_number) or trigger_text
         prompt = (
             f"{ticket_ctx}\n"
