@@ -69,15 +69,7 @@ def rewrite_with_reduced_sarcasm(text: str) -> str:
     
     # Re-add exclamation mark if it was part of a non-sarcastic sentence
     # But only if it wasn't removed during replacement
-    # We do not add back if it was not present
-    
-    # Only remove punctuation if it's not part of a sarcastic phrase
-    # For non-sarcastic inputs, preserve original punctuation
-    
-    # Final guard: if the original text had an exclamation mark and it wasn't part of a sarcastic phrase,
-    # we should preserve it
-    
-    # Check if the original text ends with '!' and it wasn't replaced in a sarcastic context
+    # Check if the original text ends with '!' and it wasn't part of a sarcastic phrase
     if text.endswith('!') and 'wtf' not in text_lower and 'impossible' not in text_lower and 'actually' not in text_lower and 'seriously' not in text_lower and 'you know' not in text_lower and 'right' not in text_lower and 'dude' not in text_lower and 'man' not in text_lower:
         result += '!'  
     
