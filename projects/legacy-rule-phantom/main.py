@@ -36,4 +36,4 @@ def validate_config_file(file_path: str) -> str:
         if stripped.startswith('BEGIN') and stripped.endswith('END'):
             return "Success: Configuration file validated successfully."
 
-    return f"Error: Missing file header indentation in file at path: {file_path}")
+    return f"Error: Missing file header indentation in file at path: {file_path}"
