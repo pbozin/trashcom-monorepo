@@ -11,4 +11,20 @@ def translate_to_corporate_jargon(text: str) -> str:
         'i don’t understand': 'The current context appears to be outside the scope of standard operational understanding.',
         'it’s not possible': 'The feasibility of this requirement is currently under review by senior leadership.',
     }
+    if not text or len(text.strip()) == 0:
+        return 'No input provided. Please provide a valid message.'
+    if len(text.strip()) < 2:
+        return 'Input is too short to process. Please provide a meaningful phrase.'
     return phrases.get(text.lower(), f'An internal review has been initiated regarding the request: "{text}".')
+
+def main():
+    import sys
+    if len(sys.argv) < 2:
+        print('Error: No input provided. Usage: python main.py <text>')
+        sys.exit(1)
+    text = ' '.join(sys.argv[1:])
+    result = translate_to_corporate_jargon(text)
+    print(result)
+
+if __name__ == '__main__':
+    main()
