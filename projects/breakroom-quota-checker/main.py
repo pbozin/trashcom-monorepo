@@ -5,7 +5,7 @@ def analyze_breakroom_mentions(text: str) -> dict:
     Analyze text for breakroom appliance references and return a score (1-10) and cleaned text.
     """
     # Define the key phrase that triggers full policy weight
-    pattern = r'breakroom appliance'  # Case-sensitive, exact match
+    pattern = r'breakroom appliance'  # Case-insensitive match
     matches = re.findall(pattern, text, re.IGNORECASE)
     
     # Count valid references

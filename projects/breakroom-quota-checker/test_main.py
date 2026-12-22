@@ -1,43 +1,17 @@
 import pytest
 from main import analyze_breakroom_mentions
 
-def test_analyze_breakroom_mentions():
-    # Test case 1: Normal mention
-    result = analyze_breakroom_mentions('Breakroom appliance is broken.')
-    assert result['score'] == 8
-    assert result['cleaned_text'] == ''
-    
-    # Test case 2: No mention
-    result = analyze_breakroom_mentions('The coffee maker is working fine.')
-    assert result['score'] == 0
-    assert result['cleaned_text'] == 'The coffee maker is working fine.'
-    
-    # Test case 3: Multiple appliances
-    result = analyze_breakroom_mentions('I need a microwave and a breakroom appliance.')
-    assert result['score'] == 8
-    assert result['cleaned_text'] == 'I need a microwave and ' 
-    
-    # Test case 4: No breakroom appliances
-    result = analyze_breakroom_mentions('No breakroom appliances here.')
-    assert result['score'] == 0
-    assert result['cleaned_text'] == 'No breakroom appliances here.'
-    
-    # Test case 5: Case variation
-    result = analyze_breakroom_mentions('A breakroom appliance is faulty.')
-    assert result['score'] == 8
-    assert result['cleaned_text'] == ''
-    
-    # Test case 6: Partial phrase
-    result = analyze_breakroom_mentions('Breakroom appliance')
-    assert result['score'] == 8
-    assert result['cleaned_text'] == ''
-    
-    # Test case 7: Empty input
-    result = analyze_breakroom_mentions('')
-    assert result['score'] == 0
-    assert result['cleaned_text'] == ''
-    
-    # Test case 8: All caps
-    result = analyze_breakroom_mentions('BREAKROOM APPLIANCE')
-    assert result['score'] == 8
-    assert result['cleaned_text'] == ''
+@pytest.mark.parametrize("input_text,expected_score,expected_cleaned", [
+    ('Breakroom appliance is broken.', 8, ''),
+    ('The coffee maker is working fine.', 0, 'The coffee maker is working fine.'),
+    ('I need a microwave and a breakroom appliance.', 8, 'I need a microwave and '),
+    ('No breakroom appliances here.', 0, 'No breakroom appliances here.'),
+    ('A breakroom appliance is faulty.', 8, ''),
+    ('Breakroom appliance', 8, ''),
+    ('', 0, ''),
+    ('BREAKROOM APPLIANCE', 8, ''),
+])
+def test_analyze_breakroom_mentions(input_text, expected_score, expected_cleaned):
+    result = analyze_breakroom_mentions(input_text)
+    assert result['score'] == expected_score
+    assert result['cleaned_text'] == expected_cleaned
