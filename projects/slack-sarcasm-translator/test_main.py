@@ -16,3 +16,12 @@ from main import translate_to_corporate_jargon
 ])
 def test_translate_to_corporate_jargon(input_text, expected_output):
     assert translate_to_corporate_jargon(input_text) == expected_output
+
+def test_empty_input():
+    assert translate_to_corporate_jargon('') == 'No input provided. Please provide a valid message.'
+
+def test_single_character():
+    assert translate_to_corporate_jargon('a') == 'Input is too short to process. Please provide a meaningful phrase.'
+
+def test_none_input():
+    assert translate_to_corporate_jargon(None) == 'No input provided. Please provide a valid message.'
