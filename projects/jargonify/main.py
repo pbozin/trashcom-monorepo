@@ -32,7 +32,6 @@ def jargonify(sentence: str) -> str:
 
     return ' '.join(jargon_words)
 
-
 def main():
     if len(sys.argv) > 1:
         sentence = sys.argv[1]
