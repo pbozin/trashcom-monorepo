@@ -19,7 +19,6 @@ def test_jargonify(input_sentence, expected_output):
 ])
 def test_jargonify_preserves_mappings(input_sentence):
     result = jargonify(input_sentence)
-    # Ensure that known words are replaced with their defined jargon
     if 'this' in input_sentence:
         assert 'this immutable, stateless, horizontally scalable component' in result
     if 'time' in input_sentence:

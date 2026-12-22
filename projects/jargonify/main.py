@@ -10,11 +10,9 @@ def jargonify(sentence: str) -> str:
     transformed_words = []
     
     for word in words:
-        # If the word is in the jargon_map, use the defined jargon
         if word in jargon_map:
             transformed_words.append(jargon_map[word])
         else:
-            # Otherwise, apply a random jargon pattern
             patterns = [
                 'scalable architecture',
                 'non-blocking',
