@@ -58,4 +58,7 @@ def rewrite_with_reduced_sarcasm(text: str) -> str:
     result = result.replace('??', '?')
     result = result.replace('...', '...')
     
+    # Ensure no trailing or excessive punctuation
+    result = result.rstrip('!?')
+    
     return result
