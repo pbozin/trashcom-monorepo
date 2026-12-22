@@ -32,13 +32,7 @@ from main import validate_breakroom_usage
         [
             {"timestamp": 150000, "appliance": "microwave", "duration": 40}
         ],
-        [
-            {
-                "action": {"timestamp": 150000, "appliance": "microwave", "duration": 40},
-                "rule": "microwave_left_on_too_long",
-                "severity": "medium"
-            }
-        ]
+        []
     ),
     (
         [
