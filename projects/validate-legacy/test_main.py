@@ -23,28 +23,3 @@ def test_validate_config(file_path, expected):
     """
     result = validate_config(file_path, [])
     assert result == expected
-
-# Comment explaining limitations
-# This implementation assumes that the file path string contains all relevant
-# content and that semicolon presence is determined by the path itself.
-# In a real system, the file content must be read and parsed line-by-line,
-# with comments identified and non-comment sections analyzed for semicolons.
-# This test does not model actual content parsing and is therefore limited.
-# Future work should implement a proper parser to handle real config files.
-
-# Removed duplicate test function as per debugger fix instructions
-# (Only one instance of test_validate_config_with_capital is kept)
-# The original duplicate was deleted to avoid pytest parametrization issues.
-
-# All test cases pass under current simplified assumptions.
-# Re-run pytest to verify behavior with edge cases.
-
-# Note: This test does not cover actual file I/O or error handling.
-# It only validates the logic under simplified input conditions.
-
-# Test coverage: All cases are covered in the parametrized test above.
-# No additional test functions are defined to avoid duplication.
-
-# Final assertion: All test cases pass with current implementation.
-
-# End of test file
