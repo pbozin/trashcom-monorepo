@@ -22,6 +22,7 @@ from config import (
     SYSTEM_CHAT,
     SYSTEM_CODER,
     TESTER_BOT,
+    RESEARCHER_BOT,
     add_dm_history,
     get_bot_by_role,
     get_recent_history,
@@ -44,6 +45,7 @@ from gh_tools import (
     run_pytest,
 )
 from mm_tools import get_channel_id, open_bot_to_bot_dm, post_chat
+from research_tools import gather_research
 from vk_tools import (
     add_ticket_comment,
     close_ticket,
@@ -577,6 +579,113 @@ def handle_developer_mention(channel_id: str, pr_number: int, trigger_text: str)
         release_task(task_key)
 
 
+def _extract_search_query(raw_msg: str) -> str:
+  """Distills a conversational chat message into crisp academic search keywords."""
+  cleaned = re.sub(
+      rf"@{re.escape(RESEARCHER_BOT)}|ticket\s*#\d+",
+      "",
+      raw_msg,
+      flags=re.IGNORECASE,
+  ).strip()
+  if not cleaned or len(cleaned.split()) <= 5:
+    return cleaned
+
+  try:
+    extracted = ask_bot(
+        RESEARCHER_BOT,
+        "Extract 3 to 6 concise academic search keywords or the exact paper"
+        " title from the message below. Expand domain acronyms if helpful"
+        " (e.g., 'SSI' -> 'Serializable Snapshot Isolation'). Output ONLY the"
+        " search terms—no quotes, no punctuation, no explanation.\n\nMessage:"
+        f" {cleaned}",
+        include_history=False,
+    ).strip()
+    return re.sub(r'["\'\n\r]+', " ", extracted).strip() or cleaned
+  except Exception:
+    return cleaned
+
+
+def handle_researcher_mention(channel_id: str, msg: str):
+  """Researcher searches literature or resolves a DOI, synthesizes a brief, and posts it."""
+  if not RESEARCHER_BOT:
+    return
+  task_key = ("research", hash(msg.lower().strip()))
+  if not try_acquire_task(task_key):
+    return
+
+  try:
+    doi_match = re.search(r"\b(10\.\d{4,9}/[-._;()/:A-Za-z0-9]+)\b", msg)
+    ticket_hit = re.search(r"ticket\s*#(\d+)", msg, re.IGNORECASE)
+    ticket_id = int(ticket_hit.group(1)) if ticket_hit else None
+
+    if doi_match:
+      raw_doi = doi_match.group(1).rstrip(".,;:)")
+      post_chat(
+          RESEARCHER_BOT, channel_id, f"Resolving DOI `{raw_doi}` now..."
+      )
+      papers, top_full_text = gather_research(doi=raw_doi)
+    else:
+      search_query = _extract_search_query(msg)
+      if not search_query:
+        post_chat(
+            RESEARCHER_BOT,
+            channel_id,
+            "Please include a topic, paper title, or DOI to research.",
+        )
+        return
+      post_chat(
+          RESEARCHER_BOT,
+          channel_id,
+          f"Searching literature for: `{search_query}`...",
+      )
+      papers, top_full_text = gather_research(query=search_query)
+
+    if not papers:
+      post_chat(
+          RESEARCHER_BOT, channel_id, "No papers matched that search query."
+      )
+      return
+
+    sources_blob = "\n\n".join(
+        f"[{p['source']}: {p['id']}] {p['title']}\nAbstract:"
+        f" {p['abstract'][:1200]}"
+        for p in papers
+    )
+    if top_full_text:
+      sources_blob += (
+          f"\n\nFull Text Excerpt ({papers[0]['id']}):\n{top_full_text}"
+      )
+
+    brief = ask_bot(
+        RESEARCHER_BOT,
+        "Synthesize the research findings below into a concise, actionable"
+        " engineering brief (key formulas, algorithms, edge cases, and"
+        f" implementation recommendations) for @{DEV_BOT}.\n\n"
+        f"Sources:\n{sources_blob}",
+        use_coder=True,
+        coder_plaintext=True,
+    )
+
+    short_chat = ask_bot(
+        RESEARCHER_BOT,
+        (
+            "Summarize your findings in 2 short sentences for #standup (NO code"
+            f" blocks, cite paper IDs/DOIs).\n\nBrief:\n{brief}"
+        ),
+        include_history=False,
+    )
+    post_chat(RESEARCHER_BOT, channel_id, short_chat)
+
+    if ticket_id:
+      add_ticket_comment(
+          ticket_id,
+          f"### Research Brief by @{RESEARCHER_BOT}\n{brief}\n\n**Sources:** "
+          + ", ".join(f"{p['title']} (`{p['id']}`)" for p in papers),
+      )
+  finally:
+    release_task(task_key)
+
+
 def debug_blocking_ticket(channel_id: str, ticket_id: int):
     """Debugger reads blocker comments + project files in an isolated worktree, diagnoses root cause, and re-queues ticket."""
     if not DEBUGGER_BOT:
@@ -673,8 +782,10 @@ def dispatch_mention(room_id: str, sender: str, msg: str):
         run_in_bg(handle_tester_mention, room_id, int(pr_hit.group(1)))
     elif f"@{ADMIN_BOT}" in low and pr_hit and sender != f"@{ADMIN_BOT}":
         run_in_bg(handle_admin_mention, room_id, int(pr_hit.group(1)))
-    elif f"@{DEBUGGER_BOT}" in low and ticket_hit and sender != f"@{DEBUGGER_BOT}":
+    elif DEBUGGER_BOT and f"@{DEBUGGER_BOT}" in low and ticket_hit and sender != f"@{DEBUGGER_BOT}":
         run_in_bg(debug_blocking_ticket, room_id, int(ticket_hit.group(1)))
+    elif RESEARCHER_BOT and f"@{RESEARCHER_BOT}" in low and sender != f"@{RESEARCHER_BOT}":
+        run_in_bg(handle_researcher_mention, room_id, msg)
     elif sender == "@founder":
         if any(tag in low for tag in ("@all", "@channel", "@here")):
             run_in_bg(

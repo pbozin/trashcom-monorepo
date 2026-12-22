@@ -57,6 +57,7 @@ ADMIN_BOT = get_bot_by_role("admin")
 DEV_BOT = get_bot_by_role("developer")
 TESTER_BOT = get_bot_by_role("tester")
 DEBUGGER_BOT = get_bot_by_role("debugger")
+RESEARCHER_BOT = get_bot_by_role("researcher")
 
 
 def pick_responder(text: str) -> str:
