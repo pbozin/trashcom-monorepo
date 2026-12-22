@@ -52,6 +52,18 @@ from main import validate_breakroom_usage
         ],
         []
     ),
+    (
+        [
+            {"timestamp": 150000, "appliance": "coffee_maker", "duration": None}
+        ],
+        []
+    ),
+    (
+        [
+            {"timestamp": 150000, "appliance": "coffee_maker", "duration": None}
+        ],
+        []
+    ),
 ])
 def test_validate_breakroom_usage(actions, expected):
     result = validate_breakroom_usage(actions)
