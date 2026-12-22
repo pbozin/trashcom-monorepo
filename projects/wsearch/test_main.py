@@ -14,9 +14,9 @@ def test_search(query, expected):
     assert result == expected
 
 @pytest.mark.parametrize("query,expected", [
-    ("python", True),
-    ("machine learning", True),
-    ("api", True),
+    ("python", ["https://example.com/search?q=python", "https://example.com/articles/python-programming", "https://example.com/blog/python-tutorial"]),
+    ("machine learning", ["https://example.com/search?q=machine+learning", "https://example.com/articles/machine-learning-intro"]),
+    ("api", ["https://example.com/search?q=api", "https://example.com/docs/api-reference"]),
 ])
 def test_search_non_empty(query):
     result = search(query)
