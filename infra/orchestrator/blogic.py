@@ -511,15 +511,20 @@ def handle_developer_mention(channel_id: str, pr_number: int, trigger_text: str)
         post_chat(DEV_BOT, channel_id, ack)
 
         ticket_ctx = build_ticket_context(tid)
+        ticket_notes = _format_relevant_ticket_comments(tid) if tid else ""
+        notes_block = f"\nTicket Comments & Feedback:\n{ticket_notes}\n" if ticket_notes else ""
         qa_feedback = get_latest_qa_feedback(repo, pr_number) or trigger_text
         prompt = (
-            f"{ticket_ctx}\n\n"
+            f"{ticket_ctx}\n"
+            f"{notes_block}\n"
             f"Latest QA report on PR #{pr_number}:\n{qa_feedback}\n\n"
             f"Current files in `{rel_dir}/`:\n{read_project_files(abs_dir)}\n\n"
-            f"Fix the reported issue while preserving passing tests and acceptance criteria. "
-            f"Do NOT write `README.md` or any markdown/documentation files. Output ONLY `main.py` and `test_main.py`. "
+            f"Rules:\n"
+            f"- Fix the reported issue while preserving passing tests and acceptance criteria.\n"
+            f"- Do NOT write `README.md` or any markdown/documentation files. Output ONLY `main.py` and `test_main.py`.\n"
             f'Return ONLY valid JSON: {{"main.py": "...", "test_main.py": "..."}}'
         )
+
         pushed = devel_apply_code(
             rel_dir,
             pr.head.ref,
@@ -1057,6 +1062,44 @@ def resolve_pr_from_review(channel_id: str, pr_number: int):
         release_task(task_key)
 
 
+def _format_relevant_ticket_comments(ticket_id: int, max_chars: int = 1200) -> str:
+    """Includes the latest ticket comment plus any earlier high-signal notes (filtering out old raw tracebacks)."""
+    raw = get_ticket_comments(ticket_id)
+    if not raw:
+        return ""
+
+    entries = [c.strip() for c in raw.split("\n\n---\n") if c.strip()]
+    if not entries:
+        return ""
+
+    def _compact_comment(text: str) -> str:
+        # Strip bulky fenced traceback blocks from older comments while keeping the human/debugger summary
+        without_logs = re.sub(r"```[\s\S]*?```", "[traceback omitted]", text).strip()
+        return re.sub(r"\n{3,}", "\n\n", without_logs)
+
+    latest = entries[-1][-900:]
+    selected = [f"Latest comment:\n{latest}"]
+    used = len(selected[0])
+
+    # Scan earlier comments (newest -> oldest) for non-redundant, high-signal notes
+    noise_prefixes = ("### qa failure", "### qa / dev blocker", "### dev blocker")
+    for prev in reversed(entries[:-1]):
+        compact = _compact_comment(prev)
+        low = compact.lower()
+        # Skip repetitive automated QA attempt dumps unless they carry root-cause or human instructions
+        if low.startswith(noise_prefixes) and "root-cause" not in low:
+            continue
+        if len(compact) < 15 or compact in latest:
+            continue
+        snippet = compact[:400]
+        if used + len(snippet) + 25 > max_chars:
+            break
+        selected.insert(0, f"Earlier relevant note:\n{snippet}")
+        used += len(snippet) + 25
+
+    return "\n\n".join(selected)
+
+
 def start_ticket_work(channel_id: str, ticket_id: int):
     """Developer moves ticket to Doing, announces in #standup, codes PR in isolated worktree, moves to Review, and pings Tester."""
     task_key = ("start_ticket", ticket_id)
@@ -1101,14 +1144,18 @@ def start_ticket_work(channel_id: str, ticket_id: int):
         post_chat(DEV_BOT, channel_id, ack)
 
         # 2. Isolated worktree per branch -> true parallel safety
-        wt_dir = prepare_branch(branch_name, from_main=True)
+        wt_dir = prepare_branch(branch_name, from_main=False)
         project_abs_dir = os.path.join(wt_dir, project_rel_dir)
         os.makedirs(project_abs_dir, exist_ok=True)
 
         existing_code = read_project_files(project_abs_dir)
+        ticket_notes = _format_relevant_ticket_comments(ticket_id)
+        notes_block = f"\nTicket Comments & Feedback:\n{ticket_notes}\n" if ticket_notes else ""
+
         dev_prompt = (
             f"Implement Vikunja Ticket #{ticket_id}: {title}\n"
             f"Details:\n{desc}\n"
+            f"{notes_block}"
             f"Existing files in `{project_rel_dir}/`:\n{existing_code}\n\n"
             f"Rules:\n"
             f"- Put application code in `main.py` and pytest unit tests in `test_main.py`.\n"
