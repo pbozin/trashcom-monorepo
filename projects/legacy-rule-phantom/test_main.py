@@ -24,7 +24,7 @@ def test_validate_config_file(file_path, expected):
     assert result == expected
     
     # Cleanup
-    if file_path == "config.txt" or file_path == "non_config.txt":
+    if file_path in ["config.txt", "non_config.txt"]:
         os.remove(file_path)
 
 # Test with file that has no BEGIN...END
