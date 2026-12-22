@@ -1,19 +1,20 @@
 # breakroom-quota-auditor
 
 ## Overview
-A lightweight tool to audit breakroom usage compliance. Flags coffee consumption as 'flagged' (because it takes >15 seconds to drink), and treats paper towel use as compliant. Designed for breakroom sanity, not legal compliance.
+A lightweight tool to audit breakroom usage compliance. Ensures paper towel use is celebrated and coffee drinking is… *flagged*.
 
 ## How It Works
-- Scans a list of actions (e.g., 'used paper towel', 'drank coffee').
-- If action starts with 'used paper towel' → compliant.
-- If action starts with 'drank coffee' → flagged (assumes >15 seconds).
-- All other actions → compliant.
+Parses a list of actions. If an action starts with 'used paper towel', it's compliant. If it starts with 'drank coffee', it's flagged. All else is compliant by default.
 
 ## Usage Example
 python
 actions = ["used paper towel", "drank coffee"]
-result = evaluate_compliance(actions)
+results = evaluate_compliance(actions)
+print(results)
 # Output: [
 #   {"action": "used paper towel", "compliance": "compliant"},
 #   {"action": "drank coffee", "compliance": "flagged"}
 # ]
+
+
+*Note: This tool does not account for emotional toll of coffee dependency.*

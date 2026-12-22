@@ -7,8 +7,6 @@ def evaluate_compliance(actions: list[str]) -> list[dict]:
                 'compliance': 'compliant'
             })
         elif action.startswith('drank coffee'):
-            # Assume coffee drinking takes 15 seconds or more to be flagged
-            # This is a simplified rule; in real use, we'd need more context
             compliance_results.append({
                 'action': action,
                 'compliance': 'flagged'
