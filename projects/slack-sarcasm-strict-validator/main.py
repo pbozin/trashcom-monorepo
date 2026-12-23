@@ -15,7 +15,7 @@ def validate_slack_message(message: str) -> str:
     
     # Rule 2: Must contain a palindrome
     palindromes = ['madam', 'racecar', 'level', 'radar', 'rotor']
-    palindrome_found = any(pal in message.lower() for p in palindromes)
+    palindrome_found = any(pal in message.lower() for pal in palindromes)
     if not palindrome_found:
         return 'rejected'
     
