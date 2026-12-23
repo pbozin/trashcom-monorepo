@@ -18,7 +18,6 @@ def transform_text(plain_text: str) -> str:
         'in the final stages', 'in the initial phase', 'in the development cycle'
     ]
     
-    # Replace common words with buzzwords
     words = plain_text.split()
     transformed = []
     for word in words:
@@ -33,7 +32,6 @@ def transform_text(plain_text: str) -> str:
         else:
             transformed.append(random.choice(buzzwords))
     
-    # Inject outdated terms at random
     if random.random() < 0.3:
         idx = random.randint(0, len(transformed) - 1)
         transformed.insert(idx, f'{random.choice(outdated_terms)}')
