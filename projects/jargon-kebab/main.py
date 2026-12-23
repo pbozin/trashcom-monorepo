@@ -31,7 +31,7 @@ def transform_text(plain_text: str) -> str:
         elif word.lower() in ['need', 'must', 'should']:
             transformed.append(f'non-negotiable {random.choice(buzzwords)} requirement')
         else:
-            transformed.append(random.choice(buzz或words))
+            transformed.append(random.choice(buzzwords))
     
     # Inject outdated terms at random
     if random.random() < 0.3:
