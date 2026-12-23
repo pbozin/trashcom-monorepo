@@ -45,7 +45,12 @@ from gh_tools import (
     run_pytest,
 )
 from mm_tools import get_channel_id, open_bot_to_bot_dm, post_chat
-from research_tools import gather_research
+from research_tools import (
+    find_research_brief,
+    gather_research,
+    save_research_brief,
+    get_cached_papers_summary,
+)
 from vk_tools import (
     add_ticket_comment,
     close_ticket,
@@ -594,11 +599,12 @@ def _extract_search_query(raw_msg: str) -> str:
     extracted = ask_bot(
         RESEARCHER_BOT,
         "Extract 3 to 6 concise academic search keywords or the exact paper"
-        " title from the message below. Expand domain acronyms if helpful"
-        " (e.g., 'SSI' -> 'Serializable Snapshot Isolation'). Output ONLY the"
-        " search terms—no quotes, no punctuation, no explanation.\n\nMessage:"
+        " title from the message below. Expand domain acronyms if helpful."
+        " Output ONLY space-separated search terms-no quotes,"
+        " no underscores, no punctuation, no explanation.\n\nMessage:"
         f" {cleaned}",
-        include_history=False,
+        use_coder=True,
+        coder_plaintext=True,
     ).strip()
     return re.sub(r'["\'\n\r]+', " ", extracted).strip() or cleaned
   except Exception:
@@ -641,9 +647,17 @@ def handle_researcher_mention(channel_id: str, msg: str):
       papers, top_full_text = gather_research(query=search_query)
 
     if not papers:
-      post_chat(
-          RESEARCHER_BOT, channel_id, "No papers matched that search query."
-      )
+      if ticket_id:
+        post_chat(
+            RESEARCHER_BOT,
+            channel_id,
+            f"@{DEV_BOT} No matching literature turned up—Ticket"
+            f" #{ticket_id} is clear to implement as specified.",
+        )
+      else:
+        post_chat(
+            RESEARCHER_BOT, channel_id, "No papers matched that search query."
+        )
       return
 
     sources_blob = "\n\n".join(
@@ -666,13 +680,17 @@ def handle_researcher_mention(channel_id: str, msg: str):
         coder_plaintext=True,
     )
 
+    sources_str = ", ".join(f"{p['title']} (`{p['id']}`)" for p in papers)
+    save_research_brief(f"{msg} {raw_doi if doi_match else search_query}", brief, sources_str)
+
     short_chat = ask_bot(
         RESEARCHER_BOT,
         (
             "Summarize your findings in 2 short sentences for #standup (NO code"
             f" blocks, cite paper IDs/DOIs).\n\nBrief:\n{brief}"
         ),
-        include_history=False,
+        use_coder=True,
+        coder_plaintext=True,
     )
     post_chat(RESEARCHER_BOT, channel_id, short_chat)
 
@@ -682,6 +700,18 @@ def handle_researcher_mention(channel_id: str, msg: str):
           f"### Research Brief by @{RESEARCHER_BOT}\n{brief}\n\n**Sources:** "
           + ", ".join(f"{p['title']} (`{p['id']}`)" for p in papers),
       )
+      handoff = re.sub(
+          rf"@{re.escape(DEV_BOT)}\b", "", short_chat, flags=re.IGNORECASE
+      ).strip()
+      post_chat(
+          RESEARCHER_BOT,
+          channel_id,
+          f"@{DEV_BOT} {handoff} Attached the full brief to Ticket"
+          f" #{ticket_id}—ready for implementation.",
+      )
+    else:
+      post_chat(RESEARCHER_BOT, channel_id, short_chat)
+
   finally:
     release_task(task_key)
 
@@ -1016,6 +1046,15 @@ def handle_dm_message(
             re.search(rf"\b{re.escape(k)}\w*", user_text, re.IGNORECASE) for k in STATUS_KEYWORDS
         )
         live_state = get_live_studio_context() if needs_state else ""
+
+        if bot_name == RESEARCHER_BOT and re.search(
+            r"\b(paper|papers|download\w*|cache\w*|pdf\w*|arxiv|doi|literature|research|list)\b",
+            user_text,
+            re.IGNORECASE,
+        ):
+            papers_state = get_cached_papers_summary()
+            live_state = f"{live_state}\n\n{papers_state}".strip() if papers_state else live_state
+
         dm_transcript = "\n".join(get_recent_dm_history(bot_name, 20))
 
         teammates = [f"@{name}" for name in BOT_CONFIGS if name != bot_name]
@@ -1192,7 +1231,7 @@ def _format_relevant_ticket_comments(ticket_id: int, max_chars: int = 1200) -> s
         without_logs = re.sub(r"```[\s\S]*?```", "[traceback omitted]", text).strip()
         return re.sub(r"\n{3,}", "\n\n", without_logs)
 
-    latest = entries[-1][-900:]
+    latest = entries[-1][-2000:]
     selected = [f"Latest comment:\n{latest}"]
     used = len(selected[0])
 
@@ -1362,6 +1401,8 @@ def run_real_sprint(channel_id: str, project_slug: str, pitch: str):
                 },
             ]
 
+        research_note = find_research_brief(project_slug, pitch)
+
         created_tickets = []
         for idx, item in enumerate(tickets_plan, start=1):
             raw_title = str(item.get("title") or f"Task {idx}").strip()
@@ -1373,10 +1414,18 @@ def run_real_sprint(channel_id: str, project_slug: str, pitch: str):
             # Collapse accidental markdown bullets or newlines into clean prose
             clean_spec = re.sub(r"\s*[\r\n]+\s*[-*•]?\s*", " ", clean_spec).strip()
 
+            sci_appendix = (
+                f"\n\n---\n### Scientific Clarification (@{RESEARCHER_BOT})\n"
+                f"{research_note['brief']}\n\n**Sources:** {research_note['sources']}"
+                if (research_note and idx == 1)
+                else ""
+            )
+
             t = create_ticket(
                 f"[{project_slug}] #{idx}: {raw_title}",
-                f"Project folder: `{project_rel_dir}/`\n\n{clean_spec}",
+                f"Project folder: `{project_rel_dir}/`\n\n{clean_spec}{sci_appendix}",
             )
+
             created_tickets.append((t, {**item, "title": raw_title, "spec": clean_spec}))
 
         if len(created_tickets) >= 2:
@@ -1395,11 +1444,20 @@ def run_real_sprint(channel_id: str, project_slug: str, pitch: str):
             coder_plaintext=True,
         )
         announcement = re.sub(r"@(\w+)", r"\1", announcement).strip()
-        post_chat(
-            ADMIN_BOT,
-            channel_id,
-            f"{announcement}\n@{DEV_BOT}, please start working on Ticket #{first_ticket['id']} (`{first_item['title']}`).",
-        )
+        if RESEARCHER_BOT:
+          post_chat(
+              ADMIN_BOT,
+              channel_id,
+              f"{announcement}\n@{RESEARCHER_BOT}, please research and attach a"
+              f" scientific brief for Ticket #{first_ticket['id']} (`{pitch}`).",
+          )
+        else:
+          post_chat(
+              ADMIN_BOT,
+              channel_id,
+              f"{announcement}\n@{DEV_BOT}, please start working on Ticket"
+              f" #{first_ticket['id']} (`{first_item['title']}`).",
+          )
     finally:
         release_task(task_key)
 

@@ -423,3 +423,74 @@ def gather_research(
 
   return papers, full_text
 
+
+def save_research_brief(topic: str, brief: str, sources: str):
+    """Persists GPU-generated engineering briefs in SQLite for future sprint tickets."""
+    entries = get_cached_research("briefs_index")
+    if not isinstance(entries, list):
+        entries = []
+    entries.append({"topic": topic, "brief": brief, "sources": sources, "ts": time.time()})
+    set_cached_research("briefs_index", entries[-15:])
+
+
+def find_research_brief(project_slug: str, pitch: str, max_age_sec: int = 86400) -> dict | None:
+    """Returns the latest saved research brief whose keywords overlap with the sprint slug/pitch."""
+    entries = get_cached_research("briefs_index")
+    if not isinstance(entries, list):
+        return None
+    target = {w.rstrip("s") for w in re.findall(r"[a-z0-9]{4,}", f"{project_slug} {pitch}".lower())}
+    now = time.time()
+    for entry in reversed(entries):
+        if now - entry.get("ts", 0) > max_age_sec:
+            continue
+        q_words = {w.rstrip("s") for w in re.findall(r"[a-z0-9]{4,}", entry.get("topic", "").lower())}
+        if target & q_words:
+            return entry
+    return None
+
+
+def get_cached_papers_summary(limit: int = 20) -> str:
+    """Lists downloaded/cached papers from SQLite for DM inspection."""
+    try:
+        with _CACHE_LOCK:
+            with _get_cache_conn() as conn:
+                rows = conn.execute(
+                    "SELECT cache_key, payload_json, datetime(created_at, 'unixepoch') "
+                    "FROM paper_cache ORDER BY created_at DESC LIMIT 100"
+                ).fetchall()
+    except sqlite3.Error as e:
+        logger.warning("Failed to read cached papers summary: %s", e)
+        return ""
+
+    downloaded_ids: set[str] = set()
+    papers_by_id: dict[str, dict] = {}
+
+    for key, raw_json, ts in rows:
+        try:
+            data = json.loads(raw_json)
+        except json.JSONDecodeError:
+            continue
+
+        if key.startswith("pdf_text:"):
+            ident = key.split(":", 2)[-1]
+            downloaded_ids.add(ident)
+            papers_by_id.setdefault(ident, {"id": ident, "title": ident, "source": "PDF", "ts": ts})
+        elif key.startswith("doi_meta:") and isinstance(data, dict):
+            pid = data.get("id") or key.split(":", 1)[-1]
+            papers_by_id[pid] = {**data, "id": pid, "ts": ts}
+        elif key.startswith(("arxiv:", "oa_search:")) and isinstance(data, list):
+            for p in data:
+                pid = p.get("id") or p.get("pdf_url") or p.get("title")
+                if pid and pid not in papers_by_id:
+                    papers_by_id[pid] = {**p, "id": pid, "ts": ts}
+
+    if not papers_by_id:
+        return "Downloaded/Cached Papers: None yet."
+
+    lines = ["Cached & Downloaded Research Papers (newest first):"]
+    for pid, p in list(papers_by_id.items())[:limit]:
+        has_pdf = pid in downloaded_ids or (p.get("pdf_url") in downloaded_ids)
+        tag = "[FULL TEXT DOWNLOADED]" if has_pdf else "[METADATA ONLY]"
+        lines.append(f"- {tag} {p.get('title', 'Untitled')} ({p.get('source', '')}: {pid}) — {p.get('ts', '')}")
+    return "\n".join(lines)
+
