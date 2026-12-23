@@ -5,7 +5,7 @@ def validate_slack_message(message: str) -> str:
     Rules:
     - Must contain at least one exclamation point (!) or one word that starts with 'not'.
     - Must contain a phrase that is a palindrome (e.g., 'madam').
-    - Must contain a word that is a homophone of 'sarcasm' (e.g., 'sarcasm' -> 'sarcasm', 'sarcasm' -> 'sarcasm').
+    - Must contain a word that is a homophone of 'sarcasm' (e.g., 'sarcasm' -> 'sarcasm', 'sarcastic').
     - Must not contain the word 'thank' or 'appreciate'.
     """
     
