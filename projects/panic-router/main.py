@@ -4,10 +4,10 @@ def generate_blame_cascade(name: str, delay: float) -> list:
     """
     if delay <= 0:
         raise ValueError("Delay must be positive.")
-    
+
     events = []
     panic_level = 0
-    
+
     # Base event
     events.append({
         'level': 'calm',
@@ -15,7 +15,7 @@ def generate_blame_cascade(name: str, delay: float) -> list:
         'panic': 0,
         'timestamp': 0
     })
-    
+
     # Escalating panic levels
     for i in range(1, 5):
         panic_level += 1
@@ -26,5 +26,5 @@ def generate_blame_cascade(name: str, delay: float) -> list:
             'panic': panic_level,
             'timestamp': int(delay_scaled)
         })
-    
+
     return events
