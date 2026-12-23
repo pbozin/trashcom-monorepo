@@ -9,6 +9,7 @@ import sys
 import tempfile
 import threading
 import time
+import unicodedata
 import xml.etree.ElementTree as ET
 import httpx
 
@@ -363,11 +364,12 @@ def extract_oa_pdf_text(
                 total += len(txt)
                 if total >= max_chars:
                     break
-
-        extracted_text = "\n\n".join(chunks)[:max_chars]
+        raw_text = unicodedata.normalize("NFKC", "\n\n".join(chunks))
+        extracted_text = re.sub(r"([a-zA-Z])-\s*\n\s*([a-zA-Z])", r"\1\2", raw_text)[:max_chars]
         if extracted_text:
             set_cached_research(cache_key, extracted_text)
         return extracted_text
+
     except Exception as e:
         logger.warning("Failed to parse PDF for %s: %s", identifier, e)
         return ""

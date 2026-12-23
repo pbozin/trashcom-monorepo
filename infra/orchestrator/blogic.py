@@ -681,24 +681,27 @@ def handle_researcher_mention(channel_id: str, msg: str):
     )
 
     sources_str = ", ".join(f"{p['title']} (`{p['id']}`)" for p in papers)
-    save_research_brief(f"{msg} {raw_doi if doi_match else search_query}", brief, sources_str)
+    paper_ids = ", ".join(f"{p['source']}:{p['id']}" for p in papers)
+    save_research_brief(
+        f"{msg} {raw_doi if doi_match else search_query}", brief, sources_str
+    )
 
     short_chat = ask_bot(
         RESEARCHER_BOT,
         (
             "Summarize your findings in 2 short sentences for #standup (NO code"
-            f" blocks, cite paper IDs/DOIs).\n\nBrief:\n{brief}"
+            " blocks). Cite ONLY from these exact IDs:"
+            f" {paper_ids}.\n\nBrief:\n{brief}"
         ),
         use_coder=True,
         coder_plaintext=True,
     )
-    post_chat(RESEARCHER_BOT, channel_id, short_chat)
 
     if ticket_id:
       add_ticket_comment(
           ticket_id,
-          f"### Research Brief by @{RESEARCHER_BOT}\n{brief}\n\n**Sources:** "
-          + ", ".join(f"{p['title']} (`{p['id']}`)" for p in papers),
+          f"### Research Brief by @{RESEARCHER_BOT}\n{brief}\n\n"
+          f"**Sources:** {sources_str}",
       )
       handoff = re.sub(
           rf"@{re.escape(DEV_BOT)}\b", "", short_chat, flags=re.IGNORECASE
@@ -1046,6 +1049,8 @@ def handle_dm_message(
             re.search(rf"\b{re.escape(k)}\w*", user_text, re.IGNORECASE) for k in STATUS_KEYWORDS
         )
         live_state = get_live_studio_context() if needs_state else ""
+        
+        researcher_hint = ""
 
         if bot_name == RESEARCHER_BOT and re.search(
             r"\b(paper|papers|download\w*|cache\w*|pdf\w*|arxiv|doi|literature|research|list)\b",
@@ -1054,6 +1059,7 @@ def handle_dm_message(
         ):
             papers_state = get_cached_papers_summary()
             live_state = f"{live_state}\n\n{papers_state}".strip() if papers_state else live_state
+            researcher_hint = "Keep the [FULL TEXT DOWNLOADED] and [METADATA ONLY] labels when listing cached papers.\n" if papers_state else ""
 
         dm_transcript = "\n".join(get_recent_dm_history(bot_name, 20))
 
@@ -1069,6 +1075,7 @@ def handle_dm_message(
         instruction = (
             f"You are in a Direct Message with the Founder. Have a natural, helpful conversation in character.\n"
             f"{state_hint}"
+            f"{researcher_hint}"
             f"Only if the Founder explicitly asks you to ping another teammate ({', '.join(teammates)}), "
             f"append [DM @teammate: message] at the very end.\n\n"
             f"Direct Message history:\n{dm_transcript}\n\n"
