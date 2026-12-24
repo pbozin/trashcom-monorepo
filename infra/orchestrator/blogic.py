@@ -314,8 +314,7 @@ def ask_bot(
 
     target_url = CODER_OLLAMA_URL if use_coder else OLLAMA_URL
     target_model = CODER_MODEL if use_coder else MODEL
-    is_structured_code = (use_coder and not coder_plaintext) or code_only
-    system_prompt = SYSTEM_CODER[bot_name] if is_structured_code else SYSTEM_CHAT[bot_name]
+    system_prompt = SYSTEM_CODER[bot_name] if (use_coder or code_only) else SYSTEM_CHAT[bot_name]
 
     bot_cfg = BOT_CONFIGS.get(bot_name, {})
     temp = (
@@ -606,7 +605,9 @@ def _extract_search_query(raw_msg: str) -> str:
         use_coder=True,
         coder_plaintext=True,
     ).strip()
-    return re.sub(r'["\'\n\r]+', " ", extracted).strip() or cleaned
+    cleaned_kw = re.sub(r'["\'\n\r,;:.!?()\[\]`]+', " ", extracted).strip()
+    words = cleaned_kw.split()[:5]
+    return " ".join(words) or " ".join(cleaned.split()[:5])
   except Exception:
     return cleaned
 
@@ -680,6 +681,14 @@ def handle_researcher_mention(channel_id: str, msg: str):
         coder_plaintext=True,
     )
 
+    if "NO_RELEVANT_RESEARCH" in brief.upper():
+        msg_out = (
+            f"@{DEV_BOT} Checked the literature—nothing applicable to Ticket #{ticket_id}; clear to implement."
+            if ticket_id else "Checked the literature—no papers directly apply to this topic."
+        )
+        post_chat(RESEARCHER_BOT, channel_id, msg_out)
+        return
+
     sources_str = ", ".join(f"{p['title']} (`{p['id']}`)" for p in papers)
     paper_ids = ", ".join(f"{p['source']}:{p['id']}" for p in papers)
     save_research_brief(
@@ -748,7 +757,8 @@ def debug_blocking_ticket(channel_id: str, ticket_id: int):
         post_chat(DEBUGGER_BOT, channel_id, f"Inspecting the blocker logs and code for Ticket #{ticket_id} now.")
 
         comments = get_ticket_comments(ticket_id)
-        latest_comment = comments.split("\n\n---\n")[-1] if comments else "(No comments yet)"
+        entries = [c.strip() for c in comments.split("\n\n---\n") if c.strip()] if comments else []
+        latest_comment = "\n\n---\n".join(entries[-2:]) if entries else "(No comments yet)"
         slug_match = re.search(r"\[([a-z0-9\-]+)\]", title.lower())
         project_slug = slug_match.group(1) if slug_match else "custom-app"
 
@@ -877,7 +887,7 @@ def handle_admin_mention(channel_id: str, pr_number: int):
             f'Return ONLY valid JSON: {{"README.md": "# ..."}}'
         )
         try:
-            readme_files = extract_json(ask_bot(ADMIN_BOT, readme_prompt, use_coder=True, coder_plaintext=True))
+            readme_files = extract_json(ask_bot(ADMIN_BOT, readme_prompt, use_coder=True, coder_plaintext=False))
             if isinstance(readme_files, dict) and "README.md" in readme_files:
                 apply_and_push_files(
                     project_rel_dir,

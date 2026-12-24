@@ -61,15 +61,22 @@ RESEARCHER_BOT = get_bot_by_role("researcher")
 
 
 def pick_responder(text: str) -> str:
-    """Routes by explicit @mention first, then by matching bot skills, else falls back to admin."""
+    """Routes by explicit @mention first, then by highest skill match count, else falls back to admin."""
     for name in BOT_CONFIGS:
         if re.search(rf"(?<!\w)@{re.escape(name)}\b", text, re.IGNORECASE):
             return name
+
+    best_bot = ADMIN_BOT
+    best_score = 0
     for name, cfg in BOT_CONFIGS.items():
-        for skill in cfg.get("skills", []):
-            if re.search(rf"\b{re.escape(skill)}\b", text, re.IGNORECASE):
-                return name
-    return ADMIN_BOT
+        score = sum(
+            1 for skill in cfg.get("skills", [])
+            if re.search(rf"\b{re.escape(skill)}\b", text, re.IGNORECASE)
+        )
+        if score > best_score:
+            best_score = score
+            best_bot = name
+    return best_bot
 
 
 shared_history: deque[str] = deque(maxlen=50)
