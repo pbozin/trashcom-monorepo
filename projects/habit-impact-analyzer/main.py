@@ -30,20 +30,4 @@ def analyze_habit_severity(activities: str) -> dict:
     # Validate all activities are in the severity_map
     for activity in activities_list:
         if activity.lower() not in severity_map:
-            return {'error': 'Invalid habit detected: "' + activity + '"'}
-    
-    report = []
-    for activity in activities_list:
-        severity = severity_map.get(activity.lower(), 'unknown habit')
-        report.append({
-            'activity': activity,
-            'severity': severity
-        })
-    
-    return {'activities': report}
-
-# Entry point for CLI or API
-if __name__ == '__main__':
-    sample_input = 'drink water, brush teeth, walk, eat, sleep, read, work, exercise, meditate, call, text, check phone'
-    result = analyze_habit_severity(sample_input)
-    print(result)
+            return {'error': 'Invalid habit detected: "
