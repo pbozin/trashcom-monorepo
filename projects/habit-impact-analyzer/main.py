@@ -1,6 +1,4 @@
-
 import re
-
 
 def analyze_habit_severity(activities: str) -> dict:
     """

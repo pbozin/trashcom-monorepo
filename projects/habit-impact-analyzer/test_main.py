@@ -1,4 +1,3 @@
-
 import pytest
 from main import analyze_habit_severity
 
