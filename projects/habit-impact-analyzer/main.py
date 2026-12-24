@@ -8,7 +8,8 @@ def analyze_habit_severity(activities: str) -> dict:
         return {'error': 'Input must be a non-empty string'}
     
     # Normalize and split activities
-    raw_activities = re.split(r'[\s,]+', activities.strip())
+    raw_activities = re.split(r'[
+\s,]+', activities.strip())
     activities_list = [act.strip() for act in raw_activities if act.strip()]
     
     # Map trivial habits to exaggerated severity labels
