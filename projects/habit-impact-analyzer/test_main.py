@@ -1,3 +1,4 @@
+
 import pytest
 from main import analyze_habit_severity
 
@@ -32,7 +33,7 @@ from main import analyze_habit_severity
     }),
     ("", {'error': 'Input must be a non-empty string'}),
     (None, {'error': 'Input must be a non-empty string'}),
-    ("invalid habit", {'error': 'Input must be a non-empty string'}),
+    ("invalid habit", {'error': 'Invalid habit detected: "invalid habit"'}),
 ])
 def test_analyze_habit_severity(input_activities, expected):
     result = analyze_habit_severity(input_activities)
@@ -57,4 +58,5 @@ def test_non_empty_input(input_activities):
 ])
 def test_edge_cases(input_activities):
     result = analyze_habit_severity(input_activities)
-    assert result.get('error') == 'Input must be a non-empty string' or result.get('activities') is not None
+    assert result.get('error') == 'Input must be a non-empty string' or result.get('error') == 'Invalid habit detected: "invalid habit"'
+    assert result.get('activities') is None or result.get('error') is not None

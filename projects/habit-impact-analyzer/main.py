@@ -1,4 +1,6 @@
+
 import re
+
 
 def analyze_habit_severity(activities: str) -> dict:
     """
@@ -8,10 +10,10 @@ def analyze_habit_severity(activities: str) -> dict:
         return {'error': 'Input must be a non-empty string'}
     
     # Normalize and split activities
-    raw_activities = re.split(r'[\s,]+', activities.strip())
+    raw_activities = re.split(r'[ \s,]+', activities.strip())
     activities_list = [act.strip() for act in raw_activities if act.strip()]
     
-    # Map trivial habits to exaggerated severity labels
+    # Define valid habits and their severity labels
     severity_map = {
         'drink water': 'critical breach',
         'brush teeth': 'high-risk violation',
@@ -26,6 +28,11 @@ def analyze_habit_severity(activities: str) -> dict:
         'text': 'minimal compliance',
         'check phone': 'high-risk violation'
     }
+    
+    # Validate all activities are in the severity_map
+    for activity in activities_list:
+        if activity.lower() not in severity_map:
+            return {'error': 'Invalid habit detected: "' + activity + '"'}
     
     report = []
     for activity in activities_list:
