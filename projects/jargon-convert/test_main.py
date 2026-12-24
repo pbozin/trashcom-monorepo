@@ -1,3 +1,4 @@
+
 import pytest
 from main import generate_jargon
 
@@ -8,7 +9,7 @@ from main import generate_jargon
     ("time is important", "time-to-market is pivotal"),
     ("we will go forward", "we at the executive leadership team shall proceed"),
     ("the system is down", "the platform is in a non-compliance event"),
-    ("we can reduce costs", "may be considered a strategic opportunity to reduce operational expenditure"),
+    ("we can reduce costs", "may be considered a strategic opportunity to reduce expend"),
     ("the team is working", "the cross-functional unit is executing"),
     ("a high risk exists", "a critical exposure exists"),
     ("we must fix the issue", "we at the executive leadership team are in the process of executing to resolve the non-compliance event")

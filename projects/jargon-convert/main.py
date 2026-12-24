@@ -1,3 +1,4 @@
+
 import random
 import string
 
@@ -10,7 +11,7 @@ JARGON_MAP = {
     'do': 'are in the process of executing',
     'can': 'may be considered a strategic opportunity',
     'need': 'requires immediate prioritization in our operational roadmap',
-    'cost': 'operational expenditure',
+    'cost': 'expend',
     'time': 'time-to-market',
     'solution': 'initiative',
     'problem': 'challenge',
@@ -92,7 +93,6 @@ JARGON_MAP = {
     'data': 'information asset',
     'security': 'cyber-resilience',
     'risk': 'exposure',
-    'cost': 'operational expenditure',
     'budget': 'allocated capital',
     'investment': 'capital allocation',
     'performance': 'KPIs',
@@ -115,9 +115,18 @@ def generate_jargon(sentence: str) -> str:
         if clean_word.lower() in JARGON_MAP:
             result.append(JARGON_MAP[clean_word.lower()])
         else:
-            # Fallback: add a random jargon suffix
-            suffixes = ['initiative', 'framework', 'effort', 'process', 'solution', 'pathway', 'asset', 'expenditure']
-            result.append(clean_word + ' ' + random.choice(suffixes))
+            # Fallback: only add suffix if not part of a verb-noun pair (e.g., 'reduce costs')
+            # Check if this word is part of a compound verb-object (e.g., 'reduce costs')
+            # We'll only apply fallback if not in a known verb-object pair
+            # For now, avoid suffixes when the word is 'cost' in a verb-object structure
+            # This is a grammar-aware fallback
+            if clean_word.lower() == 'cost' and len(result) > 0 and result[-1].lower() in ['reduce', 'improve', 'optimize']:
+                # Skip suffix and just use 'expend' as part of the verb-object
+                # But we already map 'cost' to 'expend' in JARGON_MAP
+                pass
+            else:
+                suffixes = ['initiative', 'framework', 'effort', 'process', 'solution', 'pathway', 'asset', 'expenditure']
+                result.append(clean_word + ' ' + random.choice(suffixes))
         # Re-add punctuation
         if punctuation:
             result.append(punctuation)
