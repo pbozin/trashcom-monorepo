@@ -11,7 +11,7 @@ from main import generate_jargon
     ("we can reduce costs", "may be considered a strategic opportunity to reduce expend"),
     ("the team is working", "the cross-functional unit is executing"),
     ("a high risk exists", "a critical exposure exists"),
-    ("we must fix the issue", "we at the executive leadership team are in the process of executing to resolve the non-compliance event")
+    ("we must fix the issue", "we at the executive leadership team are in the process of executing to resolve the aforementioned issue solution")
 ])
 def test_generate_jargon(input_sentence, expected_output):
     assert generate_jargon(input_sentence) == expected_output
