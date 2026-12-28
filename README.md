@@ -62,11 +62,19 @@ The dozen officers lined up in a curved line around Jeff, putting on opaque glas
 "You just had your sip twelve seconds ago, therefore, please kindly wait another four minutes and forty-eight seconds for the next one," the Coffee Cup said cheerfully....
 
 ---
+
+```mermaid
+flowchart LR
+    MM["Mattermost<br/>(Event Bus & Skinned UI)"] <-->|"@mentions / DMs"| ORCH["Python Orchestrator<br/>(ThreadPool + Locks)"]
+
+    ORCH <-->|"State & DLQ"| VK["Vikunja<br/>(Kanban Board)"]
+    ORCH <-->|"Chat & GPU-Gated Coder"| OLL["Ollama<br/>(Dual Local Models)"]
+    ORCH <-->|"Literature & DOIs"| RES["ArXiv / Semantic Scholar"]
+    ORCH -->|"Isolated Branches"| WT["Git Worktrees<br/>(/workspace/worktrees/*)"]
+    WT -->|"PRs & Squash Merges"| GH["GitHub"]
+```
+
 ---
-
-
-
-
 
 ### Trashcom Monorepo
 

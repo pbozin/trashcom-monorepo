@@ -84,7 +84,14 @@ def create_ticket(title: str, description: str) -> dict:
 
 
 def close_ticket(task_id: int):
-    _vk_request("POST", f"/api/v1/tasks/{task_id}", json={"done": True})
+    with _VK_WRITE_LOCK:
+        task = _vk_request("GET", f"/api/v1/tasks/{task_id}").json()
+        update_ticket(
+            task_id,
+            task.get("title", f"Ticket #{task_id}"),
+            task.get("description", ""),
+            done=True,
+        )
 
 
 def add_ticket_comment(task_id: int, comment_text: str):
