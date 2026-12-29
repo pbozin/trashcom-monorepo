@@ -32,7 +32,6 @@ def is_prime(n: int) -> bool:
             return False
     return True
 
-
 def evaluate_tasks(tasks: list[str]) -> bool:
     """
     Returns True if all tasks meet the absurd rules.
