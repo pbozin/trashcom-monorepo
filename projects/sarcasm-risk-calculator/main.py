@@ -28,4 +28,7 @@ def analyze_sarcasm_risk(comment: str) -> tuple[str, str]:
         return "apocalyptic", "You're not just writing code — you're rewriting the laws of physics."
     elif verbose_count >= 1:
         return "severe", "This is over the top. I'm not even sure if you're serious."
-    elif absurd_count >= 
+    elif absurd_count >= 1:
+        return "apocalyptic", "You're not just writing code — you're rewriting the laws of physics."
+    else:
+        return "trivial", "This comment is empty. Not even a joke."
