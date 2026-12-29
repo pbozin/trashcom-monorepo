@@ -17,7 +17,7 @@ def analyze_sarcasm_risk(comment: str) -> tuple[str, str]:
     ]
     absurd_patterns = [
         'impossible', 'unreal', 'beyond', 'infinite', 'cosmic', 'galactic',
-        'universe', 'endless', 'eternal', 'mythical', 'legendary'
+        'universe', 'endless', 'eternal', 'mythical', 'legendary', 'ridiculous'
     ]
 
     verbose_count = sum(1 for word in comment_words if word in verbose_patterns)
