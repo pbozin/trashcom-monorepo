@@ -30,4 +30,16 @@ def analyze_habit_severity(activities: str) -> dict:
     # Validate all activities are in the severity_map
     for activity in activities_list:
         if activity.lower() not in severity_map:
-            return {'error': 'Invalid habit detected: "
+            return {'error': f'Invalid habit detected: "{activity}"'}
+    
+    # Generate compliance report
+    report = {
+        'activities': [
+            {
+                'activity': activity,
+                'severity': severity_map[activity]
+            }
+            for activity in activities_list
+        ]
+    }
+    return report
