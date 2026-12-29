@@ -57,5 +57,7 @@ def test_non_empty_input(input_activities):
 ])
 def test_edge_cases(input_activities):
     result = analyze_habit_severity(input_activities)
-    assert result.get('error') == 'Input must be a non-empty string' or result.get('error') == 'Invalid habit detected: "invalid habit"'
-    assert result.get('activities') is None or result.get('error') is not None
+    if input_activities is None or input_activities == "" or input_activities == "   ":
+        assert result.get('error') == 'Input must be a non-empty string'
+    else:
+        assert result.get('error') == 'Invalid habit detected: "invalid"'
