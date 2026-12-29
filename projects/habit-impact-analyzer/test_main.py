@@ -1,6 +1,10 @@
 import pytest
 from main import analyze_habit_severity
 
+def test_analyze_habit_severity(input_activities, expected):
+    result = analyze_habit_severity(input_activities)
+    assert result == expected
+
 @pytest.mark.parametrize("input_activities,expected", [
     ("drink water, brush teeth, walk, eat, sleep, read, work, exercise, meditate, call, text, check phone", {
         'activities': [
