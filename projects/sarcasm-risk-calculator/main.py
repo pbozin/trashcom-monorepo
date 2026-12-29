@@ -24,11 +24,11 @@ def analyze_sarcasm_risk(comment: str) -> tuple[str, str]:
     absurd_count = sum(1 for word in comment_words if word in absurd_patterns)
 
     # Determine severity
-    if verbose_count >= 3 or absurd_count >= 1:
+    if absurd_count >= 1:
+        return "apocalyptic", "You're not just writing code — you're rewriting the laws of physics."
+    elif verbose_count >= 3:
         return "apocalyptic", "You're not just writing code — you're rewriting the laws of physics."
     elif verbose_count >= 1:
         return "severe", "This is over the top. I'm not even sure if you're serious."
-    elif absurd_count >= 1:
-        return "apocalyptic", "You're not just writing code — you're rewriting the laws of physics."
     else:
         return "trivial", "This comment is empty. Not even a joke."
