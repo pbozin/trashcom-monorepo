@@ -14,4 +14,6 @@ def calculate_risk_tier(hour: int, user_count: int) -> tuple[str, str]:
         tier = "Tier 3"
         commentary = f"Peak hours at {hour}:00. {user_count} users — the breakroom is bustling, but still under control."
     else:
-        tier = "Tier 
+        tier = "Tier 4"
+        commentary = f"Peak hours at {hour}:00. {user_count} users — the breakroom is in full chaos, and we must act now."
+    return tier, commentary
