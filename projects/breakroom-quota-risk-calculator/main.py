@@ -3,6 +3,14 @@ def calculate_risk_tier(hour: int, user_count: int) -> tuple[str, str]:
     Calculate a risk tier based on the current hour and number of users.
     Returns a tuple of (tier, witty commentary).
     """
+    # Validate inputs
+    if not isinstance(hour, int) or not isinstance(user_count, int):
+        raise TypeError("Both hour and user count must be integers.")
+    if hour < 0 or hour > 23:
+        raise ValueError("Hour must be between 0 and 23 inclusive.")
+    if user_count <= 0:
+        raise ValueError("User count must be positive.")
+
     # Define thresholds for risk tiers
     if user_count < 100:
         tier = "Tier 1"

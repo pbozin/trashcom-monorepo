@@ -14,3 +14,17 @@ def test_calculate_risk_tier(hour, user_count, expected_tier, expected_commentar
     tier, commentary = calculate_risk_tier(hour, user_count)
     assert tier == expected_tier
     assert commentary == expected_commentary
+
+@pytest.mark.parametrize(
+    "hour, user_count",
+    [
+        (-1, 100),
+        (24, 100),
+        (0, 0),
+        (0, -1),
+        (12, -5),
+    ]
+)
+def test_invalid_inputs(hour, user_count):
+    with pytest.raises((ValueError, TypeError)):
+        calculate_risk_tier(hour, user_count)
