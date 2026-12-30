@@ -1,4 +1,3 @@
-
 import random
 import string
 
@@ -98,7 +97,6 @@ JARGON_MAP = {
     'monitor': 'track',
     'track': 'monitor'
 }
-
 
 def generate_jargon(sentence: str) -> str:
     words = sentence.split()
