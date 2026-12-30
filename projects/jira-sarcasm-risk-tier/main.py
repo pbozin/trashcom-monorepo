@@ -12,7 +12,8 @@ def analyze_sarcasm(title: str, description: str) -> str:
 
     irony_patterns = [
         'it works perfectly', 'it should be fine', 'this is not a problem',
-        'no issues at all', 'everything is okay', 'it should be okay'
+        'no issues at all', 'everything is okay', 'it should be okay',
+        'it turns out'
     ]
 
     title_lower = title.lower()
