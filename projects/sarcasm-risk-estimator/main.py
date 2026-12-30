@@ -1,7 +1,7 @@
 def analyze_sarcasm(project_description: str) -> str:
     """
     Analyze project description for sarcasm risk and return severity tier.
-    Uses linguistic patterns (pronouns, auxiliaries, parentheses) and periodicity.
+    Uses linguistic patterns (pronouns, auxiliaries, auxiliaries) and periodicity.
     """
     if not project_description or not project_description.strip():
         return 'mildly questionable'
