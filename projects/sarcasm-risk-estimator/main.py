@@ -18,8 +18,12 @@ def analyze_sarcasm(project_description: str) -> str:
     auxiliary_spike = features['auxiliaries'] > 0.3
     
     # Threshold logic: trigger alert if FFT amplitude >90% of baseline + pronoun spikes
-    baseline_amplitude = 0.5  # assumed baseline
+    baseline_amplitude = 0.5
     if amplitude > 0.9 * baseline_amplitude and pronoun_spike:
+        return 'catastrophic overreach'
+    
+    # Enhanced sarcasm phrases with higher weight
+    if 'just kidding' in project_description.lower() or 'absolutely ridiculous' in project_description.lower():
         return 'catastrophic overreach'
     
     # Default classification based on feature intensity
@@ -30,6 +34,7 @@ def analyze_sarcasm(project_description: str) -> str:
         return 'mildly questionable'
     
     return 'mildly questionable'
+
 
 def extract_features(text):
     pronouns = 0
@@ -52,6 +57,7 @@ def extract_features(text):
         'auxiliaries': auxiliaries / 10.0,
         'temporal_pattern': temporal_pattern
     }
+
 
 def compute_fft(pattern):
     # Simplified FFT simulation
