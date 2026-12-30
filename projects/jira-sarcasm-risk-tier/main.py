@@ -10,6 +10,11 @@ def analyze_sarcasm(title: str, description: str) -> str:
         'no way', 'impossible', 'absolutely', 'definitely'
     ]
 
+    irony_patterns = [
+        'it works perfectly', 'it should be fine', 'this is not a problem',
+        'no issues at all', 'everything is okay', 'it should be okay'
+    ]
+
     title_lower = title.lower()
     description_lower = description.lower()
 
@@ -18,11 +23,6 @@ def analyze_sarcasm(title: str, description: str) -> str:
     desc_has_sarcasm = any(kw in description_lower for kw in sarcasm_keywords)
 
     # Check for irony or contradiction
-    irony_patterns = [
-        'this is not a problem', 'it works perfectly', 'it should be fine',
-        'no issues at all', 'everything is okay'
-    ]
-
     irony_in_title = any(p in title_lower for p in irony_patterns)
     irony_in_desc = any(p in description_lower for p in irony_patterns)
 
@@ -33,8 +33,3 @@ def analyze_sarcasm(title: str, description: str) -> str:
         return 'mildly concerning'
     else:
         return 'no sarcasm detected'
-
-# Entry point for CLI (optional)
-if __name__ == '__main__':
-    # Example usage
-    print(analyze_sarcasm('actually', 'it works perfectly'))
