@@ -29,4 +29,4 @@ def analyze_sarcasm(text: str) -> dict:
 if __name__ == "__main__":
     example = "I really love this, lol!"
     result = analyze_sarcasm(example)
-    print(f"Score: {result['score']}, Rewritten: {result['rewritten']}")
+    print(f"Score: {result["score"]}, Rewritten: {result["rewritten"]}")
