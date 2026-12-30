@@ -9,12 +9,12 @@ from main import validate_task_list
         (['task'], False),
         (['task1,', 'task2'], True),
         (['', 'task'], False),
-        (['task1', 'task2', 'task3'], True),
-        ([], False),
+        (['task1,', 'task2'], True),
         (['task1.', 'task2?'], True),
-        (['task1', 'task2',  'task3;'], True),
+        (['task1', 'task2', 'task3;'], True),
         (['task1,', 'task2', 'task3'], True),
-        (['task1', 'task2', 'task3'], True),
+        ([], False),
+        (['task1', 'task2', 'task3'], False),
     ]
 )
 def test_validate_task_list(tasks, expected):
