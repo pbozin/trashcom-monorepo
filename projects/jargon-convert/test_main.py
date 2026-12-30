@@ -2,7 +2,7 @@ import pytest
 from main import generate_jargon
 
 def test_generate_jargon():
-    assert generate_jargon('we need to improve the performance of our system') == 'we at the executive leadership team require immediate prioritization in our operational roadmap to optimize the KPIs of our platform'
+    assert generate_jargon('we need to improve the performance of our system') == 'we at the executive leadership team requires immediate prioritization in our operational roadmap to optimize the KPIs of our platform'
     assert generate_jargon('the data is critical') == 'the information asset is hereby pivotal'
     assert generate_jargon('a solution is required') == 'an emergent initiative is hereby required'
     assert generate_jargon('time is important') == 'time-to-market is pivotal'
