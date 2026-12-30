@@ -314,7 +314,7 @@ def ask_bot(
 
     target_url = CODER_OLLAMA_URL if use_coder else OLLAMA_URL
     target_model = CODER_MODEL if use_coder else MODEL
-    system_prompt = SYSTEM_CODER[bot_name] if (use_coder or code_only) else SYSTEM_CHAT[bot_name]
+    system_prompt = SYSTEM_CODER[bot_name] if ((use_coder or code_only) and not coder_plaintext) else SYSTEM_CHAT[bot_name]
 
     bot_cfg = BOT_CONFIGS.get(bot_name, {})
     temp = (
@@ -353,7 +353,8 @@ def ask_bot(
     if code_only:
         reply = reply.replace("```python", "").replace("```", "").strip()
     elif not use_coder:
-        reply = reply.strip('"').strip("'").strip()
+        #reply = reply.strip('"').strip("'").strip()
+        pass
     return reply
 
 
