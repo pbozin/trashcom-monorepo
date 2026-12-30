@@ -1,23 +1,20 @@
 # sarcasm-risk-estimator
 
-A tool that detects sarcasm in project descriptions and assigns a severity tier — from mildly questionable to catastrophic overreach.
+A tool that detects sarcasm in project descriptions and assigns a severity tier.
 
 ## Overview
 
-`sarcasm-risk-estimator` scans project descriptions for linguistic cues like pronouns and auxiliary verbs, then uses frequency analysis to flag sarcastic undertones. It’s built for teams that want to avoid saying 'I’m fine' when they mean 'I’m about to implode'.
+`sarcasm-risk-estimator` scans project descriptions for linguistic cues like pronouns and auxiliary verbs to identify sarcasm. It uses simple heuristics and frequency analysis to flag high-risk statements, returning a severity tier from 'mildly questionable' to 'catastrophic overreach'.
 
 ## How It Works
 
-The tool extracts pronouns (e.g., 'I', 'we') and auxiliary verbs (e.g., 'can', 'will') from text. It then simulates a frequency transform (FFT) on sentence structure to detect periodicity — a proxy for ironic rhythm. If pronoun spikes or phrases like 'just kidding' appear, it escalates the risk to 'catastrophic overreach'.
+The tool extracts pronouns (e.g., 'I', 'we', 'they') and auxiliary verbs (e.g., 'can', 'will') from text. It then applies a simplified FFT to simulate temporal dynamics, and checks for spikes in pronoun usage or auxiliary patterns. If both a high-amplitude pattern and a pronoun spike exist — or if it detects phrases like 'just kidding' or 'absolutely ridiculous' — it flags the result as 'catastrophic overreach'.
 
 ## Usage Example
 
-bash
-python main.py "I’m fine, just kidding"
-# Output: catastrophic overreach
-
-python main.py "This project is great, no issues"
-# Output: mildly questionable
+python
+result = analyze_sarcasm("I’m fine, just kidding")
+# Returns: "catastrophic overreach"
 
 
-Use it before sprint planning. Or just to avoid making promises you can’t keep — with style.
+Use this to catch sarcasm before it spirals into team chaos. Always review output — even if it says 'mildly questionable', someone might still be pretending to be fine.
