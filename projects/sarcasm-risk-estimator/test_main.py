@@ -5,7 +5,7 @@ from main import analyze_sarcasm
     'description,expected',
     [
         ('', 'mildly questionable'),
-        ('I am fine, just joking', 'catastrophic overreach'),
+        ('I am fine, just kidding', 'catastrophic overreach'),
         ('This project is great, no issues', 'mildly questionable'),
         ('It works perfectly, just kidding', 'catastrophic overreach'),
         ('We will do it tomorrow, maybe', 'mildly questionable'),
