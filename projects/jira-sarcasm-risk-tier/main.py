@@ -34,7 +34,6 @@ def analyze_sarcasm(title: str, description: str) -> str:
     else:
         return 'no sarcasm detected'
 
-
 # Entry point for CLI (optional)
 if __name__ == '__main__':
     # Example usage
