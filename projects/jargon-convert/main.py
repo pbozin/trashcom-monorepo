@@ -1,3 +1,4 @@
+
 import random
 import string
 
@@ -86,7 +87,6 @@ JARGON_MAP = {
     'last': 'the prior cycle',
     'current': 'the present state',
     'system': 'platform',
-    'process': 'workflow',
     'team': 'cross-functional unit',
     'user': 'end-user',
     'data': 'information asset',
@@ -98,6 +98,7 @@ JARGON_MAP = {
     'monitor': 'track',
     'track': 'monitor'
 }
+
 
 def generate_jargon(sentence: str) -> str:
     words = sentence.split()
