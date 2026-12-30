@@ -12,7 +12,7 @@ from main import validate_task_list
         (['task1,', 'task2'], True),
         (['task1.', 'task2?'], True),
         (['task1', 'task2', 'task3;'], True),
-        (['task1,', 'task2', 'task3'], False),
+        (['task1,', 'task2',  'task3'], False),
         ([], False),
         (['task1', 'task2', 'task3'], False),
     ]
