@@ -25,6 +25,8 @@ _BUILD_LOCKS: dict[str, threading.Lock] = {}
 _LOCKS_GUARD = threading.Lock()
 MOUNTED_TAGS: dict[str, dict] = {}
 
+ALLOWED_OUTTYPES = {"f16", "bf16", "q8_0", "f32"}
+
 ADAPTER_REGISTRY = {
     "qwen25-coder-selfplay": {
         "hf_repo": "byjonny/Qwen2.5-Coder-3B-SelfPlay-LoRA",
@@ -91,11 +93,16 @@ def mount_adapter_to_ollama(
     x_ollama_url: str = Header(...),
     x_base_model: str = Header(...),
     x_target_rank: int = Header(default=8),
+    x_outtype: str = Header(default="f16"),
 ):
     if slug not in ADAPTER_REGISTRY:
         raise HTTPException(404, f"Unknown adapter slug: {slug}")
 
-    mount_key = f"{x_ollama_url}|{x_base_model}|{slug}|{x_target_rank}"
+    outtype = x_outtype.lower().strip()
+    if outtype not in ALLOWED_OUTTYPES:
+        raise HTTPException(400, f"Invalid X-Outtype '{outtype}'. Allowed: {sorted(ALLOWED_OUTTYPES)}")
+
+    mount_key = f"{x_ollama_url}|{x_base_model}|{slug}|{x_target_rank}|{outtype}"
     if mount_key in MOUNTED_TAGS:
         return MOUNTED_TAGS[mount_key]
 
@@ -104,24 +111,19 @@ def mount_adapter_to_ollama(
             return MOUNTED_TAGS[mount_key]
 
         spec = ADAPTER_REGISTRY[slug]
-        cache_id = hashlib.sha256(f"{slug}:{x_target_rank}".encode()).hexdigest()[:10]
-        gguf_filename = f"{slug}_r{x_target_rank}_{cache_id}.gguf"
+        cache_id = hashlib.sha256(f"{slug}:{x_target_rank}:{outtype}".encode()).hexdigest()[:10]
+        gguf_filename = f"{slug}_r{x_target_rank}_{outtype}_{cache_id}.gguf"
         container_gguf = GGUF_CACHE / gguf_filename
         host_gguf = f"{HOST_GGUF_DIR}/{gguf_filename}"
 
         if not container_gguf.exists():
-            print(f"[wtp] Downloading & transcoding {slug} -> rank {x_target_rank}...", flush=True)
+            print(f"[wtp] Downloading & transcoding {slug} -> rank={x_target_rank}, outtype={outtype}...", flush=True)
             hf_dir = Path(
                 snapshot_download(
                     repo_id=spec["hf_repo"],
                     cache_dir=str(HF_CACHE),
                     allow_patterns=["adapter_model.safetensors", "adapter_config.json"],
                 )
-            )
-            if not (hf_dir / "adapter_model.safetensors").exists() or not (hf_dir / "adapter_config.json").exists():
-                 raise HTTPException(
-                     status_code=422,
-                     detail=f"Repo {spec['hf_repo']} is missing adapter_model.safetensors or adapter_config.json",
             )
             with _TRANSCODE_SEMAPHORE:
                 with tempfile.TemporaryDirectory() as tmp:
@@ -137,24 +139,14 @@ def mount_adapter_to_ollama(
                             "--outfile",
                             str(container_gguf),
                             "--outtype",
-                            "f16",
+                            outtype,
                         ],
                         check=True,
                     )
-                print(f"[wtp] Created {gguf_filename}", flush=True)
+            print(f"[wtp] Created {gguf_filename}", flush=True)
 
-        gguf_bytes = container_gguf.read_bytes()
-        gguf_sha256 = hashlib.sha256(gguf_bytes).hexdigest()
-        digest_str = f"sha256:{gguf_sha256}"
+        derived_tag = f"{x_base_model.split(':')[0]}-wtp-{slug}-r{x_target_rank}-{outtype}"
 
-        blob_resp = httpx.post(
-            f"{x_ollama_url}/api/blobs/{digest_str}",
-            content=gguf_bytes,
-            timeout=180.0,
-        )
-        blob_resp.raise_for_status()
-
-        derived_tag = f"{x_base_model.split(':')[0]}-wtp-{slug}-r{x_target_rank}"
         resp = httpx.post(
             f"{x_ollama_url}/api/create",
             json={

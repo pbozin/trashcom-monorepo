@@ -326,12 +326,15 @@ def ask_bot(
 
     if lora_slug:
         try:
+            outtype_key = "coder_lora_outtype" if use_coder else "chat_lora_outtype"
+            default_outtype = "q8_0" if use_coder else "f16"
             wtp_resp = client.post(
                 "http://weight-server:8090/v1/weights/mount/" + lora_slug,
                 headers={
                     "X-Ollama-Url": target_url,
                     "X-Base-Model": target_model,
                     "X-Target-Rank": str(bot_cfg.get(rank_key, 8)),
+                    "X-Outtype": str(bot_cfg.get(outtype_key, default_outtype)),
                 },
                 timeout=300.0,
             )
