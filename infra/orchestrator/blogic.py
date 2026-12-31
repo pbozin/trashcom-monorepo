@@ -312,35 +312,39 @@ def ask_bot(
         f"You are @{bot_name}. Current task/message for you:\n{instruction}{chat_guard}"
     )
 
+    bot_cfg = BOT_CONFIGS.get(bot_name, {})
+
     target_url = CODER_OLLAMA_URL if use_coder else OLLAMA_URL
     target_model = CODER_MODEL if use_coder else MODEL
     system_prompt = SYSTEM_CODER[bot_name] if ((use_coder or code_only) and not coder_plaintext) else SYSTEM_CHAT[bot_name]
 
-    bot_cfg = BOT_CONFIGS.get(bot_name, {})
-    temp = (
-        bot_cfg.get("coder_temperature", 0.2)
-        if use_coder
-        else bot_cfg.get("temperature", 0.6)
-    )
+    lora_key = "coder_lora" if use_coder else "chat_lora"
+    rank_key = "coder_lora_rank" if use_coder else "chat_lora_rank"
+    lora_slug = bot_cfg.get(lora_key)
 
     client = _get_ollama_client()
 
-    lora_slug = bot_cfg.get("lora")
     if lora_slug:
         try:
             wtp_resp = client.post(
-                f"http://weight-server:8090/v1/weights/mount/{lora_slug}",
+                "http://weight-server:8090/v1/weights/mount/" + lora_slug,
                 headers={
                     "X-Ollama-Url": target_url,
                     "X-Base-Model": target_model,
-                    "X-Target-Rank": str(bot_cfg.get("lora_rank", 8)),
+                    "X-Target-Rank": str(bot_cfg.get(rank_key, 8)),
                 },
-                timeout=120.0,
+                timeout=60.0,
             )
             if wtp_resp.status_code == 200:
                 target_model = wtp_resp.json()["model_tag"]
         except Exception as e:
             print(f"[wtp] Falling back to base model for @{bot_name}: {e}", flush=True)
+
+    temp = (
+        bot_cfg.get("coder_temperature", 0.2)
+        if use_coder
+        else bot_cfg.get("temperature", 0.6)
+    )
 
     payload = {
         "model": target_model,

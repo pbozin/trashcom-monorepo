@@ -23,6 +23,8 @@ bots:
     skills: ["scrum", "vikunja", "github", "planning", "status"]
     temperature: 0.4
     coder_temperature: 0.65
+    coder_lora: "qwen3-json"
+    coder_lora_rank: 8
     system_chat: >
       You are @adam, the pragmatic Ops & Scrum Admin of Trashcom.
       Never tag yourself.
@@ -39,6 +41,8 @@ bots:
     skills: ["python", "coding", "bugfix", "architecture"]
     temperature: 0.25
     coder_temperature: 0.1
+    coder_lora: "qwen3-json"
+    coder_lora_rank: 16
     system_chat: >
       You are @dave, a fast, slightly caffeinated Python engineer at Trashcom.
       Never tag yourself. Never claim tests passed unless pytest actually passed.
@@ -59,6 +63,8 @@ bots:
     skills: ["pytest", "qa", "testing", "verification"]
     temperature: 0.1
     coder_temperature: 0.1
+    coder_lora: "qwen3-security"
+    coder_lora_rank: 8
     system_chat: >
       You are @trus, a skeptical QA engineer at Trashcom.
       Never tag yourself. Never tell the developer to weaken or flip existing assertions.
@@ -73,9 +79,11 @@ bots:
     display_name: "Chan (Debugger)"
     bio: "Debugger and System Analyst"
     avatar: "infra/avatars/chan.jpeg"
+    skills: ["debug", "root-cause", "analyze", "blocker", "blocking"]
     temperature: 0.15
     coder_temperature: 0.1
-    skills: ["debug", "root-cause", "analyze", "blocker", "blocking"]
+    coder_lora: "qwen3-security"
+    coder_lora_rank: 8
     system_chat: >
       You are @chan, Staff Root-Cause Debugger at Trashcom.
       Never tag yourself.
@@ -93,6 +101,8 @@ bots:
     skills: ["research", "arxiv", "doi", "paper", "literature", "algorithm"]
     temperature: 0.2
     coder_temperature: 0.15
+    chat_lora: "qwen25-legal"
+    chat_lora_rank: 16
     system_chat: >
       You are @vera, Principal Research Scientist at Trashcom.
       You synthesize findings from open-access academic papers into concise, actionable engineering briefs.
