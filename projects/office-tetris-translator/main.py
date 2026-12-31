@@ -10,7 +10,6 @@ JARGON_METAPHORS = [
     'vertical integration',
     'operational throughput',
     'strategic pivot',
-    'market saturation',
     'process friction',
     'digital transformation',
     'enterprise-grade scalability',
@@ -51,22 +50,21 @@ def generate_corporate_jargon(sentence: str) -> str:
     words = sentence.split()
     if len(words) < 1:
         return sentence
-    
+
     # Randomly select a metaphor
     metaphor = random.choice(JARGON_METAPHORS)
-    
+
     # Randomly select a verb and noun
     verb = random.choice(CORPORATE_VERBS)
     noun = random.choice(CORPORATE_NOUNS)
-    
+
     # Build a new sentence with jargon
-    # Replace the last word with a corporate noun, or insert a metaphor
     new_words = words[:-1] + [f'{verb} {noun}']
-    
+
     # Insert metaphor at a random position
     insert_pos = random.randint(0, len(new_words))
     new_words.insert(insert_pos, metaphor)
-    
+
     # Join and return
     return ' '.join(new_words)
 
