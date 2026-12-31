@@ -134,17 +134,19 @@ def mount_adapter_to_ollama(
                     )
                 print(f"[wtp] Created {gguf_filename}", flush=True)
 
+        gguf_sha256 = hashlib.sha256(container_gguf.read_bytes()).hexdigest()
         derived_tag = f"{x_base_model.split(':')[0]}-wtp-{slug}-r{x_target_rank}"
         resp = httpx.post(
             f"{x_ollama_url}/api/create",
             json={
                 "model": derived_tag,
                 "from": x_base_model,
-                "adapters": {host_gguf: 1.0},
+                "adapters": {host_gguf: f"sha256:{gguf_sha256}"},
                 "stream": False,
             },
             timeout=180.0,
         )
+
         if resp.status_code != 200:
             print(f"[wtp] Ollama /api/create error {resp.status_code}: {resp.text}", flush=True)
         resp.raise_for_status()
