@@ -11,6 +11,9 @@ import torch
 from fastapi import FastAPI, Header, HTTPException
 from huggingface_hub import snapshot_download
 from safetensors.torch import load_file, save_file
+from huggingface_hub import HfApi, hf_hub_download
+
+hf_api = HfApi()
 
 app = FastAPI(title="WeightStream Server")
 
@@ -49,6 +52,62 @@ def _get_lock(key: str) -> threading.Lock:
         if key not in _BUILD_LOCKS:
             _BUILD_LOCKS[key] = threading.Lock()
         return _BUILD_LOCKS[key]
+
+
+@app.get("/v1/weights/search")
+def search_loras(
+    q: str,
+    base_model: str = "Qwen/Qwen2.5-Coder-3B-Instruct",
+    max_mb: float = 100.0,
+    limit: int = 10,
+):
+    """Searches HuggingFace for verified, ungated, small PEFT LoRAs matching a base model."""
+    candidates = hf_api.list_models(
+        search=q,
+        filter=["peft"],
+        sort="downloads",
+        limit=limit * 4,  # Over-fetch to account for filtered-out repos
+    )
+
+    results = []
+    base_short = base_model.split("/")[-1].lower()
+
+    for m in candidates:
+        if len(results) >= limit:
+            break
+        try:
+            info = hf_api.model_info(m.id, files_metadata=True)
+            if info.gated is not False:
+                continue
+
+            files = {s.rfilename: (s.size or 0) for s in (info.siblings or [])}
+            if "adapter_model.safetensors" not in files or "adapter_config.json" not in files:
+                continue
+
+            size_mb = round(files["adapter_model.safetensors"] / (1024 * 1024), 2)
+            if size_mb <= 0 or size_mb > max_mb:
+                continue
+
+            # Fetch tiny ~500B config to verify exact base architecture & native rank
+            cfg_path = hf_hub_download(repo_id=m.id, filename="adapter_config.json", cache_dir=str(HF_CACHE))
+            cfg = json.loads(Path(cfg_path).read_text())
+            declared_base = str(cfg.get("base_model_name_or_path", "")).lower()
+
+            if base_short not in declared_base:
+                continue
+
+            results.append({
+                "repo_id": m.id,
+                "base_model": cfg.get("base_model_name_or_path"),
+                "size_mb": size_mb,
+                "native_rank": cfg.get("r"),
+                "lora_alpha": cfg.get("lora_alpha"),
+                "downloads": info.downloads or 0,
+            })
+        except Exception:
+            continue
+
+    return {"query": q, "base_model": base_model, "max_mb": max_mb, "matches": results}
 
 def compress_lora_svd(src_dir: Path, dst_dir: Path, target_rank: int):
     st_path = src_dir / "adapter_model.safetensors"
