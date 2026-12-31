@@ -26,13 +26,17 @@ _LOCKS_GUARD = threading.Lock()
 MOUNTED_TAGS: dict[str, dict] = {}
 
 ADAPTER_REGISTRY = {
-    "qwen3-json": {
-        "hf_repo": "TakahiroChiku/qwen3-4b-instruct-json-expert-lora-v4",
-        "base_hf_id": "Qwen/Qwen3-4B-Instruct-2507",
+    "qwen25-coder-selfplay": {
+        "hf_repo": "byjonny/Qwen2.5-Coder-3B-SelfPlay-LoRA",
+        "base_hf_id": "Qwen/Qwen2.5-Coder-3B-Instruct",
     },
-    "qwen3-security": {
-        "hf_repo": "billyenrizky/qwen3-4b-secret-review",
-        "base_hf_id": "Qwen/Qwen3-4B-Instruct-2507",
+    "qwen25-coder-dt": {
+        "hf_repo": "Sulav/Qwen2.5-Coder-3B-Instruct-DT-lora",
+        "base_hf_id": "Qwen/Qwen2.5-Coder-3B-Instruct",
+    },
+    "qwen25-coder-oss": {
+        "hf_repo": "nicholashat/qwen2.5-coder-3b-oss-instruct-lora",
+        "base_hf_id": "Qwen/Qwen2.5-Coder-3B-Instruct",
     },
     "qwen25-legal": {
         "hf_repo": "dellaneirasyfd/qwen2.5-3b-legal-lora",
