@@ -127,13 +127,13 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
     environment:
-      OLLAMA_RAM_URL: http://docker.internal:11444
-      OLLAMA_VRAM_URL: http://docker.internal:11434
+      OLLAMA_RAM_URL: http://host.docker.internal:11444
+      OLLAMA_VRAM_URL: http://host.docker.internal:11434
       HF_CACHE_DIR: /weights_cache/hf
       GGUF_CACHE_DIR: /weights_cache/gguf
       HOST_GGUF_DIR: /tmp/custom_weights/gguf
     volumes:
-      - /tmp/trashcom_weights:/weights_cache
+      - /tmp/custom_weights:/weights_cache
     healthcheck:
       test: ["CMD-SHELL", "python3 -c 'import urllib.request; urllib.request.urlopen(\"http://localhost:8090/health\")'"]
       interval: 10s

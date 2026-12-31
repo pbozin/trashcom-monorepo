@@ -16,7 +16,7 @@ app = FastAPI(title="Trashcom WeightStream Server")
 
 HF_CACHE = Path(os.getenv("HF_CACHE_DIR", "/weights_cache/hf"))
 GGUF_CACHE = Path(os.getenv("GGUF_CACHE_DIR", "/weights_cache/gguf"))
-HOST_GGUF_DIR = os.getenv("HOST_GGUF_DIR", "/tmp/trashcom_weights/gguf")
+HOST_GGUF_DIR = os.getenv("HOST_GGUF_DIR", "/tmp/custom_weights/gguf")
 
 HF_CACHE.mkdir(parents=True, exist_ok=True)
 GGUF_CACHE.mkdir(parents=True, exist_ok=True)
