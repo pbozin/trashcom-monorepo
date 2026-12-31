@@ -23,7 +23,7 @@ bots:
     skills: ["scrum", "vikunja", "github", "planning", "status"]
     temperature: 0.4
     coder_temperature: 0.65
-    coder_lora: "qwen25-coder-dt"
+    coder_lora: "qwen25-legal"
     coder_lora_rank: 8
     system_chat: >
       You are @adam, the pragmatic Ops & Scrum Admin of Trashcom.
@@ -42,7 +42,7 @@ bots:
     temperature: 0.25
     coder_temperature: 0.1
     coder_lora: "qwen25-coder-selfplay"
-    coder_lora_rank: 16
+    coder_lora_rank: 8 
     system_chat: >
       You are @dave, a fast, slightly caffeinated Python engineer at Trashcom.
       Never tag yourself. Never claim tests passed unless pytest actually passed.
