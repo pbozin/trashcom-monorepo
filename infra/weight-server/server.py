@@ -40,6 +40,8 @@ ADAPTER_REGISTRY = {
     },
 }
 
+_TRANSCODE_SEMAPHORE = threading.Semaphore(1)
+
 def _get_lock(key: str) -> threading.Lock:
     with _LOCKS_GUARD:
         if key not in _BUILD_LOCKS:
@@ -53,14 +55,17 @@ def compress_lora_svd(src_dir: Path, dst_dir: Path, target_rank: int):
 
     prefixes = {k.replace(".lora_A.weight", "") for k in state_dict if ".lora_A.weight" in k}
     for prefix in prefixes:
-        A = state_dict[f"{prefix}.lora_A.weight"].float()
-        B = state_dict[f"{prefix}.lora_B.weight"].float()
+        A = state_dict[f"{prefix}.lora_A.weight"].float()  # [r, in_dim]
+        B = state_dict[f"{prefix}.lora_B.weight"].float()  # [out_dim, r]
         if target_rank < A.shape[0]:
-            delta_W = B @ A
-            U, S, Vh = torch.linalg.svd(delta_W, full_matrices=False)
+            # Fast exact QR-SVD on tiny [r, r] core instead of full [out_dim, in_dim] matrix
+            Q_B, R_B = torch.linalg.qr(B)          # Q_B: [out_dim, r], R_B: [r, r]
+            Q_A, R_A = torch.linalg.qr(A.T)        # Q_A: [in_dim, r],  R_A: [r, r]
+            U, S, Vh = torch.linalg.svd(R_B @ R_A.T, full_matrices=False)
+
             sqrt_S = torch.sqrt(S[:target_rank])
-            new_B = U[:, :target_rank] * sqrt_S
-            new_A = sqrt_S.unsqueeze(1) * Vh[:target_rank, :]
+            new_B = (Q_B @ U[:, :target_rank]) * sqrt_S
+            new_A = sqrt_S.unsqueeze(1) * (Vh[:target_rank, :] @ Q_A.T)
         else:
             new_A, new_B = A, B
 
@@ -109,24 +114,25 @@ def mount_adapter_to_ollama(
                     allow_patterns=["adapter_model.safetensors", "adapter_config.json"],
                 )
             )
-            with tempfile.TemporaryDirectory() as tmp:
-                tmp_path = Path(tmp)
-                compress_lora_svd(hf_dir, tmp_path, x_target_rank)
-                subprocess.run(
-                    [
-                        "python3",
-                        "/opt/llama.cpp/convert_lora_to_gguf.py",
-                        str(tmp_path),
-                        "--base-model-id",
-                        spec["base_hf_id"],
-                        "--outfile",
-                        str(container_gguf),
-                        "--outtype",
-                        "f16",
-                    ],
-                    check=True,
-                )
-            print(f"[wtp] Created {gguf_filename}", flush=True)
+            with _TRANSCODE_SEMAPHORE:
+                with tempfile.TemporaryDirectory() as tmp:
+                    tmp_path = Path(tmp)
+                    compress_lora_svd(hf_dir, tmp_path, x_target_rank)
+                    subprocess.run(
+                        [
+                            "python3",
+                            "/opt/llama.cpp/convert_lora_to_gguf.py",
+                            str(tmp_path),
+                            "--base-model-id",
+                            spec["base_hf_id"],
+                            "--outfile",
+                            str(container_gguf),
+                            "--outtype",
+                            "f16",
+                        ],
+                        check=True,
+                    )
+                print(f"[wtp] Created {gguf_filename}", flush=True)
 
         derived_tag = f"{x_base_model.split(':')[0]}-wtp-{slug}-r{x_target_rank}"
         resp = httpx.post(
