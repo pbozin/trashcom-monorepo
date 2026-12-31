@@ -102,7 +102,13 @@ def mount_adapter_to_ollama(
 
         if not container_gguf.exists():
             print(f"[wtp] Downloading & transcoding {slug} -> rank {x_target_rank}...", flush=True)
-            hf_dir = Path(snapshot_download(repo_id=spec["hf_repo"], cache_dir=str(HF_CACHE)))
+            hf_dir = Path(
+                snapshot_download(
+                    repo_id=spec["hf_repo"],
+                    cache_dir=str(HF_CACHE),
+                    allow_patterns=["adapter_model.safetensors", "adapter_config.json"],
+                )
+            )
             with tempfile.TemporaryDirectory() as tmp:
                 tmp_path = Path(tmp)
                 compress_lora_svd(hf_dir, tmp_path, x_target_rank)
@@ -125,9 +131,16 @@ def mount_adapter_to_ollama(
         derived_tag = f"{x_base_model.split(':')[0]}-wtp-{slug}-r{x_target_rank}"
         resp = httpx.post(
             f"{x_ollama_url}/api/create",
-            json={"model": derived_tag, "from": x_base_model, "adapters": [host_gguf], "stream": False},
+            json={
+                "model": derived_tag,
+                "from": x_base_model,
+                "adapters": {host_gguf: 1.0},
+                "stream": False,
+            },
             timeout=180.0,
         )
+        if resp.status_code != 200:
+            print(f"[wtp] Ollama /api/create error {resp.status_code}: {resp.text}", flush=True)
         resp.raise_for_status()
 
         result = {"model_tag": derived_tag, "rank": x_target_rank, "gguf": host_gguf}
