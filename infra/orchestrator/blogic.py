@@ -321,7 +321,6 @@ def ask_bot(
     lora_key = "coder_lora" if use_coder else "chat_lora"
     rank_key = "coder_lora_rank" if use_coder else "chat_lora_rank"
     lora_slug = bot_cfg.get(lora_key)
-
     client = _get_ollama_client()
 
     if lora_slug:
