@@ -63,7 +63,7 @@ bots:
     skills: ["pytest", "qa", "testing", "verification"]
     temperature: 0.1
     coder_temperature: 0.1
-    coder_lora: "qwen25-coder-oss"
+    coder_lora: "qwen25-coder-sql"
     coder_lora_rank: 8
     system_chat: >
       You are @trus, a skeptical QA engineer at Trashcom.

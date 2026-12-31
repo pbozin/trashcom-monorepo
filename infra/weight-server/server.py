@@ -35,7 +35,7 @@ ADAPTER_REGISTRY = {
         "base_hf_id": "Qwen/Qwen2.5-Coder-3B-Instruct",
     },
     "qwen25-coder-oss": {
-        "hf_repo": "nicholashat/qwen2.5-coder-3b-oss-instruct-lora",
+        "hf_repo": "Shenghao1/Qwen2.5-Coder-3B-Instruct-LoRA-SQL",
         "base_hf_id": "Qwen/Qwen2.5-Coder-3B-Instruct",
     },
     "qwen25-legal": {
@@ -117,6 +117,11 @@ def mount_adapter_to_ollama(
                     cache_dir=str(HF_CACHE),
                     allow_patterns=["adapter_model.safetensors", "adapter_config.json"],
                 )
+            )
+            if not (hf_dir / "adapter_model.safetensors").exists() or not (hf_dir / "adapter_config.json").exists():
+                 raise HTTPException(
+                     status_code=422,
+                     detail=f"Repo {spec['hf_repo']} is missing adapter_model.safetensors or adapter_config.json",
             )
             with _TRANSCODE_SEMAPHORE:
                 with tempfile.TemporaryDirectory() as tmp:
