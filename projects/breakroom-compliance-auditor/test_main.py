@@ -13,6 +13,3 @@ class TestMain(unittest.TestCase):
     def test_invalid_quota(self, mock_audit):
         with patch('argparse.ArgumentParser.parse_args', return_value=MagicMock(quota='invalid')):
             main()
-
-if __name__ == '__main__':
-    unittest.main()
