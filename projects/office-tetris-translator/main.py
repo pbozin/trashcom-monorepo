@@ -1,3 +1,4 @@
+
 import random
 import string
 from typing import List
@@ -41,6 +42,7 @@ CORPORATE_NOUNS = [
     'enterprise', 'department', 'team', 'initiative', 'objective',
     'metric', 'benchmark', 'goal', 'outcome', 'performance'
 ]
+
 
 def generate_corporate_jargon(sentence: str) -> str:
     """
