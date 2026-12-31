@@ -43,4 +43,19 @@ CORPORATE_NOUNS = [
 ]
 
 def generate_corporate_jargon(sentence: str) -> str:
-    ""\
+    words = sentence.split()
+    new_words = words.copy()
+    metaphor = random.choice(JARGON_METAPHORS)
+    verb = random.choice(CORPORATE_VERBS)
+    noun = random.choice(CORPORATE_NOUNS)
+    
+    # Insert metaphor at a random position
+    insert_pos = random.randint(0, len(new_words))
+    new_words.insert(insert_pos, metaphor)
+    
+    # Insert verb and noun in a corporate phrase
+    phrase = f'{verb} {noun}'
+    insert_pos2 = random.randint(0, len(new_words))
+    new_words.insert(insert_pos2, phrase)
+    
+    return ' '.join(new_words)
