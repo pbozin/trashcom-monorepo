@@ -25,7 +25,8 @@ RUN pip install --no-cache-dir \
 
 RUN git clone --depth 1 --filter=blob:none --sparse "https://${LLAMA_REPO_HOST}${LLAMA_REPO_PATH}" /opt/llama.cpp \
     && cd /opt/llama.cpp \
-    && git sparse-checkout set --no-cone /convert_lora_to_gguf.py /convert_hf_to_gguf.py /gguf-py
+    && git sparse-checkout set --no-cone /convert_lora_to_gguf.py /convert_hf_to_gguf.py /conversion /gguf-py \
+    && pip install --no-cache-dir -e /opt/llama.cpp/gguf-py
 
 COPY server.py .
 CMD ["uvicorn", "server:app", "--host", "0.0.0.0", "--port", "8090"]
