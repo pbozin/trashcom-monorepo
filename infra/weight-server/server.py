@@ -12,7 +12,7 @@ from fastapi import FastAPI, Header, HTTPException
 from huggingface_hub import snapshot_download
 from safetensors.torch import load_file, save_file
 
-app = FastAPI(title="Trashcom WeightStream Server")
+app = FastAPI(title="WeightStream Server")
 
 HF_CACHE = Path(os.getenv("HF_CACHE_DIR", "/weights_cache/hf"))
 GGUF_CACHE = Path(os.getenv("GGUF_CACHE_DIR", "/weights_cache/gguf"))
