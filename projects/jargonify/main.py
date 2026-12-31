@@ -41,7 +41,3 @@ def jargonify(sentence: str) -> str:
         result.append(jargon_map.get(word.lower(), word))
     
     return ' '.join(result).replace('  ', ' ')
-
-# Example usage:
-# print(jargonify('We use data to make decisions'))
-# Output: 'we are leveraging a modular, fault-tolerant system to achieve a measurable, KPI-driven outcome'
