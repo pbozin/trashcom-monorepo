@@ -349,7 +349,7 @@ def ask_bot(
         else bot_cfg.get("temperature", 0.6)
     )
 
-    num_ctx = (16 * 1024) if use_coder else (8 * 1024)
+    num_ctx = (8 * 1024) if use_coder else (4 * 1024)
     payload = {
         "model": target_model,
         "system": system_prompt,

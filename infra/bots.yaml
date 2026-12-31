@@ -42,7 +42,7 @@ bots:
     temperature: 0.25
     coder_temperature: 0.1
     coder_lora: "qwen25-coder-selfplay"
-    coder_lora_rank: 8 
+    coder_lora_rank: 16 
     system_chat: >
       You are @dave, a fast, slightly caffeinated Python engineer at Trashcom.
       Never tag yourself. Never claim tests passed unless pytest actually passed.
@@ -63,8 +63,8 @@ bots:
     skills: ["pytest", "qa", "testing", "verification"]
     temperature: 0.1
     coder_temperature: 0.1
-    coder_lora: "qwen25-coder-sql"
-    coder_lora_rank: 8
+    coder_lora: "qwen25-coder-reason"
+    coder_lora_rank: 16 
     system_chat: >
       You are @trus, a skeptical QA engineer at Trashcom.
       Never tag yourself. Never tell the developer to weaken or flip existing assertions.
@@ -83,7 +83,7 @@ bots:
     temperature: 0.15
     coder_temperature: 0.1
     coder_lora: "qwen25-coder-selfplay"
-    coder_lora_rank: 8
+    coder_lora_rank: 16 
     system_chat: >
       You are @chan, Staff Root-Cause Debugger at Trashcom.
       Never tag yourself.
