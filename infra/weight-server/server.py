@@ -31,7 +31,7 @@ ADAPTER_REGISTRY = {
         "base_hf_id": "Qwen/Qwen2.5-Coder-3B-Instruct",
     },
     "qwen25-coder-dt": {
-        "hf_repo": "Sulav/Qwen2.5-Coder-3B-Instruct-DT-lora",
+        "hf_repo": "moos124/qwen-2.5-coder-3b-lora-reasoning",
         "base_hf_id": "Qwen/Qwen2.5-Coder-3B-Instruct",
     },
     "qwen25-coder-oss": {
