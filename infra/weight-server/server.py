@@ -1,0 +1,116 @@
+import hashlib
+import os
+import subprocess
+import tempfile
+from pathlib import Path
+
+import httpx
+import torch
+from fastapi import FastAPI, Header, HTTPException
+from huggingface_hub import snapshot_download
+from safetensors.torch import load_file, save_file
+
+app = FastAPI(title="WeightStream Server")
+
+HF_CACHE = Path(os.getenv("HF_CACHE_DIR", "/weights_cache/hf"))
+GGUF_CACHE = Path(os.getenv("GGUF_CACHE_DIR", "/weights_cache/gguf"))
+HOST_GGUF_DIR = os.getenv("HOST_GGUF_DIR", "/tmp/custom_weights/gguf")
+
+HF_CACHE.mkdir(parents=True, exist_ok=True)
+GGUF_CACHE.mkdir(parents=True, exist_ok=True)
+
+# Registry mapping short WTP slugs -> HuggingFace LoRA + Base Model ID
+ADAPTER_REGISTRY = {
+    "qwen3-json": {
+        "hf_repo": "TakahiroChiku/qwen3-4b-instruct-json-expert-lora-v4",
+        "base_hf_id": "Qwen/Qwen3-4B-Instruct-2507",
+    },
+    "qwen3-security": {
+        "hf_repo": "billyenrizky/qwen3-4b-secret-review",
+        "base_hf_id": "Qwen/Qwen3-4B-Instruct-2507",
+    },
+    "qwen25-legal": {
+        "hf_repo": "dellaneirasyfd/qwen2.5-3b-legal-lora",
+        "base_hf_id": "Qwen/Qwen2.5-3B-Instruct",
+    },
+}
+
+
+def compress_lora_svd(src_dir: Path, dst_dir: Path, target_rank: int):
+    st_path = src_dir / "adapter_model.safetensors"
+    state_dict = load_file(str(st_path))
+    new_tensors = {}
+
+    prefixes = {k.replace(".lora_A.weight", "") for k in state_dict if ".lora_A.weight" in k}
+    for prefix in prefixes:
+        A = state_dict[f"{prefix}.lora_A.weight"].float()
+        B = state_dict[f"{prefix}.lora_B.weight"].float()
+        if target_rank < A.shape[0]:
+            delta_W = B @ A
+            U, S, Vh = torch.linalg.svd(delta_W, full_matrices=False)
+            sqrt_S = torch.sqrt(S[:target_rank])
+            new_B = U[:, :target_rank] * sqrt_S
+            new_A = sqrt_S.unsqueeze(1) * Vh[:target_rank, :]
+        else:
+            new_A, new_B = A, B
+
+        new_tensors[f"{prefix}.lora_A.weight"] = new_A.half().contiguous()
+        new_tensors[f"{prefix}.lora_B.weight"] = new_B.half().contiguous()
+
+    # Copy adapter_config.json with updated rank
+    import json
+    cfg = json.loads((src_dir / "adapter_config.json").read_text())
+    cfg["r"] = min(target_rank, cfg.get("r", target_rank))
+    (dst_dir / "adapter_config.json").write_text(json.dumps(cfg))
+    save_file(new_tensors, str(dst_dir / "adapter_model.safetensors"))
+
+
+@app.get("/health")
+def health():
+    return {"status": "ok", "adapters": list(ADAPTER_REGISTRY.keys())}
+
+
+@app.post("/v1/weights/mount/{slug}")
+def mount_adapter_to_ollama(
+    slug: str,
+    x_ollama_url: str = Header(...),
+    x_base_model: str = Header(...),
+    x_target_rank: int = Header(default=8),
+):
+    if slug not in ADAPTER_REGISTRY:
+        raise HTTPException(404, f"Unknown adapter slug: {slug}")
+
+    spec = ADAPTER_REGISTRY[slug]
+    cache_id = hashlib.sha256(f"{slug}:{x_target_rank}".encode()).hexdigest()[:10]
+    gguf_filename = f"{slug}_r{x_target_rank}_{cache_id}.gguf"
+    container_gguf = GGUF_CACHE / gguf_filename
+    host_gguf = f"{HOST_GGUF_DIR}/{gguf_filename}"
+
+    if not container_gguf.exists():
+        hf_dir = Path(snapshot_download(repo_id=spec["hf_repo"], cache_dir=str(HF_CACHE)))
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            compress_lora_svd(hf_dir, tmp_path, x_target_rank)
+            subprocess.run(
+                [
+                    "python3",
+                    "/opt/llama.cpp/convert_lora_to_gguf.py",
+                    str(tmp_path),
+                    "--base-model-id",
+                    spec["base_hf_id"],
+                    "--outfile",
+                    str(container_gguf),
+                    "--outtype",
+                    "f16",
+                ],
+                check=True,
+            )
+
+    derived_tag = f"{x_base_model.split(':')[0]}-wtp-{slug}-r{x_target_rank}"
+    resp = httpx.post(
+        f"{x_ollama_url}/api/create",
+        json={"model": derived_tag, "from": x_base_model, "adapters": [host_gguf], "stream": False},
+        timeout=120.0,
+    )
+    resp.raise_for_status()
+    return {"model_tag": derived_tag, "rank": x_target_rank, "gguf": host_gguf}

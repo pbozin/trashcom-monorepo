@@ -323,6 +323,25 @@ def ask_bot(
         else bot_cfg.get("temperature", 0.6)
     )
 
+    client = _get_ollama_client()
+
+    lora_slug = bot_cfg.get("lora")
+    if lora_slug:
+        try:
+            wtp_resp = client.post(
+                f"http://weight-server:8090/v1/weights/mount/{lora_slug}",
+                headers={
+                    "X-Ollama-Url": target_url,
+                    "X-Base-Model": target_model,
+                    "X-Target-Rank": str(bot_cfg.get("lora_rank", 8)),
+                },
+                timeout=120.0,
+            )
+            if wtp_resp.status_code == 200:
+                target_model = wtp_resp.json()["model_tag"]
+        except Exception as e:
+            print(f"[wtp] Falling back to base model for @{bot_name}: {e}", flush=True)
+
     payload = {
         "model": target_model,
         "system": system_prompt,
@@ -340,7 +359,6 @@ def ask_bot(
     print("-" * 20)
     print(json.dumps(payload, indent=2))
 
-    client = _get_ollama_client()
     if use_coder:
         with _CODER_GPU_SEMAPHORE:
             r = client.post(f"{target_url}/api/generate", json=payload)
@@ -352,9 +370,6 @@ def ask_bot(
 
     if code_only:
         reply = reply.replace("```python", "").replace("```", "").strip()
-    elif not use_coder:
-        #reply = reply.strip('"').strip("'").strip()
-        pass
     return reply
 
 

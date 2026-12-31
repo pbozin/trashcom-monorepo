@@ -119,6 +119,27 @@ services:
       bootstrap:
         condition: service_completed_successfully
 
+  weight-server:
+    build: ./weight-server
+    restart: unless-stopped
+    ports:
+      - "8090:8090"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      OLLAMA_RAM_URL: http://docker.internal:11444
+      OLLAMA_VRAM_URL: http://docker.internal:11434
+      HF_CACHE_DIR: /weights_cache/hf
+      GGUF_CACHE_DIR: /weights_cache/gguf
+      HOST_GGUF_DIR: /tmp/custom_weights/gguf
+    volumes:
+      - /tmp/trashcom_weights:/weights_cache
+    healthcheck:
+      test: ["CMD-SHELL", "python3 -c 'import urllib.request; urllib.request.urlopen(\"http://localhost:8090/health\")'"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
 volumes:
   pg_data:
   mm_data:
