@@ -32,11 +32,11 @@ ADAPTER_REGISTRY = {
         "hf_repo": "byjonny/Qwen2.5-Coder-3B-SelfPlay-LoRA",
         "base_hf_id": "Qwen/Qwen2.5-Coder-3B-Instruct",
     },
-    "qwen25-coder-dt": {
+    "qwen25-coder-reason": {
         "hf_repo": "moos124/qwen-2.5-coder-3b-lora-reasoning",
         "base_hf_id": "Qwen/Qwen2.5-Coder-3B-Instruct",
     },
-    "qwen25-coder-oss": {
+    "qwen25-coder-sql": {
         "hf_repo": "Shenghao1/Qwen2.5-Coder-3B-Instruct-LoRA-SQL",
         "base_hf_id": "Qwen/Qwen2.5-Coder-3B-Instruct",
     },
