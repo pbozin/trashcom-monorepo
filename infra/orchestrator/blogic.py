@@ -369,7 +369,17 @@ def ask_bot(
     else:
         r = client.post(f"{target_url}/api/generate", json=payload)
 
+    if r.status_code == 500 and "-wtp-" in target_model:
+        print(f"[wtp] Ollama 500 on {target_model} ({r.text[:200]}), retrying with base model...", flush=True)
+        payload["model"] = CODER_MODEL if use_coder else MODEL
+        if use_coder:
+            with _CODER_GPU_SEMAPHORE:
+                r = client.post(f"{target_url}/api/generate", json=payload)
+        else:
+            r = client.post(f"{target_url}/api/generate", json=payload)
+
     r.raise_for_status()
+
     reply = r.json()["response"].strip()
 
     if code_only:
