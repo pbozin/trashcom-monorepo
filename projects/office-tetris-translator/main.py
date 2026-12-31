@@ -1,4 +1,3 @@
-
 import random
 import string
 from typing import List
@@ -43,33 +42,5 @@ CORPORATE_NOUNS = [
     'metric', 'benchmark', 'goal', 'outcome', 'performance'
 ]
 
-
 def generate_corporate_jargon(sentence: str) -> str:
-    """
-    Transform a plain English sentence into a satirical corporate jargon version.
-    Uses random selection of metaphors and corporate verbs/nouns.
-    """
-    words = sentence.split()
-    if len(words) < 1:
-        return sentence
-
-    # Randomly select a metaphor
-    metaphor = random.choice(JARGON_METAPHORS)
-
-    # Randomly select a verb and noun
-    verb = random.choice(CORPORATE_VERBS)
-    noun = random.choice(CORPORATE_NOUNS)
-
-    # Build a new sentence with jargon
-    new_words = words[:-1] + [f'{verb} {noun}']
-
-    # Insert metaphor at a random position
-    insert_pos = random.randint(0, len(new_words))
-    new_words.insert(insert_pos, metaphor)
-
-    # Join and return
-    return ' '.join(new_words)
-
-if __name__ == '__main__':
-    # Example usage
-    print(generate_corporate_jargon('We need to improve our communication.'))
+    ""\
