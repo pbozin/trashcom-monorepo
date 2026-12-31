@@ -1,7 +1,9 @@
 import hashlib
+import json
 import os
 import subprocess
 import tempfile
+import threading
 from pathlib import Path
 
 import httpx
@@ -10,16 +12,19 @@ from fastapi import FastAPI, Header, HTTPException
 from huggingface_hub import snapshot_download
 from safetensors.torch import load_file, save_file
 
-app = FastAPI(title="WeightStream Server")
+app = FastAPI(title="Trashcom WeightStream Server")
 
 HF_CACHE = Path(os.getenv("HF_CACHE_DIR", "/weights_cache/hf"))
 GGUF_CACHE = Path(os.getenv("GGUF_CACHE_DIR", "/weights_cache/gguf"))
-HOST_GGUF_DIR = os.getenv("HOST_GGUF_DIR", "/tmp/custom_weights/gguf")
+HOST_GGUF_DIR = os.getenv("HOST_GGUF_DIR", "/tmp/trashcom_weights/gguf")
 
 HF_CACHE.mkdir(parents=True, exist_ok=True)
 GGUF_CACHE.mkdir(parents=True, exist_ok=True)
 
-# Registry mapping short WTP slugs -> HuggingFace LoRA + Base Model ID
+_BUILD_LOCKS: dict[str, threading.Lock] = {}
+_LOCKS_GUARD = threading.Lock()
+MOUNTED_TAGS: dict[str, dict] = {}
+
 ADAPTER_REGISTRY = {
     "qwen3-json": {
         "hf_repo": "TakahiroChiku/qwen3-4b-instruct-json-expert-lora-v4",
@@ -35,6 +40,11 @@ ADAPTER_REGISTRY = {
     },
 }
 
+def _get_lock(key: str) -> threading.Lock:
+    with _LOCKS_GUARD:
+        if key not in _BUILD_LOCKS:
+            _BUILD_LOCKS[key] = threading.Lock()
+        return _BUILD_LOCKS[key]
 
 def compress_lora_svd(src_dir: Path, dst_dir: Path, target_rank: int):
     st_path = src_dir / "adapter_model.safetensors"
@@ -57,18 +67,14 @@ def compress_lora_svd(src_dir: Path, dst_dir: Path, target_rank: int):
         new_tensors[f"{prefix}.lora_A.weight"] = new_A.half().contiguous()
         new_tensors[f"{prefix}.lora_B.weight"] = new_B.half().contiguous()
 
-    # Copy adapter_config.json with updated rank
-    import json
     cfg = json.loads((src_dir / "adapter_config.json").read_text())
     cfg["r"] = min(target_rank, cfg.get("r", target_rank))
     (dst_dir / "adapter_config.json").write_text(json.dumps(cfg))
     save_file(new_tensors, str(dst_dir / "adapter_model.safetensors"))
 
-
 @app.get("/health")
 def health():
-    return {"status": "ok", "adapters": list(ADAPTER_REGISTRY.keys())}
-
+    return {"status": "ok", "mounted": list(MOUNTED_TAGS.keys())}
 
 @app.post("/v1/weights/mount/{slug}")
 def mount_adapter_to_ollama(
@@ -80,37 +86,51 @@ def mount_adapter_to_ollama(
     if slug not in ADAPTER_REGISTRY:
         raise HTTPException(404, f"Unknown adapter slug: {slug}")
 
-    spec = ADAPTER_REGISTRY[slug]
-    cache_id = hashlib.sha256(f"{slug}:{x_target_rank}".encode()).hexdigest()[:10]
-    gguf_filename = f"{slug}_r{x_target_rank}_{cache_id}.gguf"
-    container_gguf = GGUF_CACHE / gguf_filename
-    host_gguf = f"{HOST_GGUF_DIR}/{gguf_filename}"
+    mount_key = f"{x_ollama_url}|{x_base_model}|{slug}|{x_target_rank}"
+    if mount_key in MOUNTED_TAGS:
+        return MOUNTED_TAGS[mount_key]
 
-    if not container_gguf.exists():
-        hf_dir = Path(snapshot_download(repo_id=spec["hf_repo"], cache_dir=str(HF_CACHE)))
-        with tempfile.TemporaryDirectory() as tmp:
-            tmp_path = Path(tmp)
-            compress_lora_svd(hf_dir, tmp_path, x_target_rank)
-            subprocess.run(
-                [
-                    "python3",
-                    "/opt/llama.cpp/convert_lora_to_gguf.py",
-                    str(tmp_path),
-                    "--base-model-id",
-                    spec["base_hf_id"],
-                    "--outfile",
-                    str(container_gguf),
-                    "--outtype",
-                    "f16",
-                ],
-                check=True,
-            )
+    with _get_lock(mount_key):
+        if mount_key in MOUNTED_TAGS:
+            return MOUNTED_TAGS[mount_key]
 
-    derived_tag = f"{x_base_model.split(':')[0]}-wtp-{slug}-r{x_target_rank}"
-    resp = httpx.post(
-        f"{x_ollama_url}/api/create",
-        json={"model": derived_tag, "from": x_base_model, "adapters": [host_gguf], "stream": False},
-        timeout=120.0,
-    )
-    resp.raise_for_status()
-    return {"model_tag": derived_tag, "rank": x_target_rank, "gguf": host_gguf}
+        spec = ADAPTER_REGISTRY[slug]
+        cache_id = hashlib.sha256(f"{slug}:{x_target_rank}".encode()).hexdigest()[:10]
+        gguf_filename = f"{slug}_r{x_target_rank}_{cache_id}.gguf"
+        container_gguf = GGUF_CACHE / gguf_filename
+        host_gguf = f"{HOST_GGUF_DIR}/{gguf_filename}"
+
+        if not container_gguf.exists():
+            print(f"[wtp] Downloading & transcoding {slug} -> rank {x_target_rank}...", flush=True)
+            hf_dir = Path(snapshot_download(repo_id=spec["hf_repo"], cache_dir=str(HF_CACHE)))
+            with tempfile.TemporaryDirectory() as tmp:
+                tmp_path = Path(tmp)
+                compress_lora_svd(hf_dir, tmp_path, x_target_rank)
+                subprocess.run(
+                    [
+                        "python3",
+                        "/opt/llama.cpp/convert_lora_to_gguf.py",
+                        str(tmp_path),
+                        "--base-model-id",
+                        spec["base_hf_id"],
+                        "--outfile",
+                        str(container_gguf),
+                        "--outtype",
+                        "f16",
+                    ],
+                    check=True,
+                )
+            print(f"[wtp] Created {gguf_filename}", flush=True)
+
+        derived_tag = f"{x_base_model.split(':')[0]}-wtp-{slug}-r{x_target_rank}"
+        resp = httpx.post(
+            f"{x_ollama_url}/api/create",
+            json={"model": derived_tag, "from": x_base_model, "adapters": [host_gguf], "stream": False},
+            timeout=180.0,
+        )
+        resp.raise_for_status()
+
+        result = {"model_tag": derived_tag, "rank": x_target_rank, "gguf": host_gguf}
+        MOUNTED_TAGS[mount_key] = result
+        print(f"[wtp] Mounted {derived_tag} on {x_ollama_url}", flush=True)
+        return result

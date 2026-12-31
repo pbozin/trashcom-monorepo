@@ -333,7 +333,7 @@ def ask_bot(
                     "X-Base-Model": target_model,
                     "X-Target-Rank": str(bot_cfg.get(rank_key, 8)),
                 },
-                timeout=60.0,
+                timeout=300.0,
             )
             if wtp_resp.status_code == 200:
                 target_model = wtp_resp.json()["model_tag"]
