@@ -17,7 +17,7 @@ def jargonify(sentence: str) -> str:
         'solution': 'a fully integrated, enterprise-grade solution',
         'system': 'a resilient, microservices-based system',
         'data': 'a high-fidelity, real-time data stream',
-        'time': 'a time-sensitive, asynchronous event loop',
+        'time': 'within a time-sensitive, asynchronous event loop',
         'team': 'a cross-functional, agile team executing synergistic integration',
         'work': 'a continuous delivery workflow',
         'make': 'we are engineering a breakthrough capability',

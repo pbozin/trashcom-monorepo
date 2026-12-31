@@ -2,7 +2,6 @@ import pytest
 
 from main import jargonify
 
-
 @pytest.mark.parametrize("input_sentence,expected_output", [
     ("we use data to make decisions", "we are leveraging a modular, fault-tolerant system to achieve a measurable, KPI-driven outcome"),
     ("the team will go to work", "the end-to-end mission-critical transformation is being executed by a cross-functional, agile team executing synergistic integration"),
