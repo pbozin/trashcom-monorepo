@@ -1,9 +1,11 @@
 import unittest
-from slack_sarcasm_delay import delay_message
+from main import delay_message
 
+@pytest.mark.parametrize('message,delay', [
+    ('Hello', 1),
+    ('World', 2),
+    ('Test', 3)
+])
 class TestDelayMessage(unittest.TestCase):
-    def test_delay_message(self):
-        self.assertEqual(delay_message('Hello', 1), 'Hello')
-
-if __name__ == '__main__':
-    unittest.main()
+    def test_delay_message(self, message, delay):
+        self.assertEqual(delay_message(message, delay), message)
