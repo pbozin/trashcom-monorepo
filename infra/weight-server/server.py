@@ -53,6 +53,102 @@ def _get_lock(key: str) -> threading.Lock:
             _BUILD_LOCKS[key] = threading.Lock()
         return _BUILD_LOCKS[key]
 
+@app.post("/v1/weights/mount-repo")
+def mount_hf_repo_to_ollama(
+    repo_id: str,
+    x_ollama_url: str = Header(...),
+    x_base_model: str = Header(...),
+    x_target_rank: int = Header(default=8),
+    x_outtype: str = Header(default="q8_0"),
+    x_max_mb: float = Header(default=100.0),
+):
+    """Dynamically verifies, downloads, QR-SVD compresses, and mounts any HF PEFT LoRA repo."""
+    outtype = x_outtype.lower().strip()
+    if outtype not in ALLOWED_OUTTYPES:
+        raise HTTPException(400, f"Invalid X-Outtype '{outtype}'. Allowed: {sorted(ALLOWED_OUTTYPES)}")
+
+    mount_key = f"{x_ollama_url}|{x_base_model}|repo:{repo_id}|{x_target_rank}|{outtype}"
+    if mount_key in MOUNTED_TAGS:
+        return MOUNTED_TAGS[mount_key]
+
+    with _get_lock(mount_key):
+        if mount_key in MOUNTED_TAGS:
+            return MOUNTED_TAGS[mount_key]
+
+        # 1. Pre-flight size & PEFT check before downloading weights
+        try:
+            info = hf_api.model_info(repo_id, files_metadata=True)
+        except Exception as e:
+            raise HTTPException(404, f"Repo lookup failed for {repo_id}: {e}")
+
+        if info.gated is not False:
+            raise HTTPException(403, f"Repo {repo_id} is gated or private")
+
+        files = {s.rfilename: (s.size or 0) for s in (info.siblings or [])}
+        if "adapter_model.safetensors" not in files or "adapter_config.json" not in files:
+            raise HTTPException(422, f"Repo {repo_id} is not a PEFT LoRA")
+
+        size_mb = files["adapter_model.safetensors"] / (1024 * 1024)
+        if size_mb > x_max_mb:
+            raise HTTPException(413, f"LoRA size {size_mb:.1f}MB exceeds X-Max-Mb={x_max_mb}MB")
+
+        safe_slug = re.sub(r"[^a-z0-9\-]", "-", repo_id.split("/")[-1].lower())[:28].strip("-")
+        cache_id = hashlib.sha256(f"{repo_id}:{x_target_rank}:{outtype}".encode()).hexdigest()[:10]
+        gguf_filename = f"{safe_slug}_r{x_target_rank}_{outtype}_{cache_id}.gguf"
+        container_gguf = GGUF_CACHE / gguf_filename
+
+        if not container_gguf.exists():
+            hf_dir = Path(
+                snapshot_download(
+                    repo_id=repo_id,
+                    cache_dir=str(HF_CACHE),
+                    allow_patterns=["adapter_model.safetensors", "adapter_config.json"],
+                )
+            )
+            cfg = json.loads((hf_dir / "adapter_config.json").read_text())
+            base_hf_id = cfg.get("base_model_name_or_path")
+            if not base_hf_id:
+                raise HTTPException(422, f"{repo_id} adapter_config.json missing base_model_name_or_path")
+
+            with _TRANSCODE_SEMAPHORE:
+                with tempfile.TemporaryDirectory() as tmp:
+                    tmp_path = Path(tmp)
+                    compress_lora_svd(hf_dir, tmp_path, x_target_rank)
+                    subprocess.run(
+                        [
+                            "python3",
+                            "/opt/llama.cpp/convert_lora_to_gguf.py",
+                            str(tmp_path),
+                            "--base-model-id",
+                            base_hf_id,
+                            "--outfile",
+                            str(container_gguf),
+                            "--outtype",
+                            outtype,
+                        ],
+                        check=True,
+                    )
+
+        gguf_bytes = container_gguf.read_bytes()
+        digest_str = f"sha256:{hashlib.sha256(gguf_bytes).hexdigest()}"
+        httpx.post(f"{x_ollama_url}/api/blobs/{digest_str}", content=gguf_bytes, timeout=180.0).raise_for_status()
+
+        derived_tag = f"{x_base_model.split(':')[0]}-wtp-{safe_slug}-r{x_target_rank}-{outtype}"
+        resp = httpx.post(
+            f"{x_ollama_url}/api/create",
+            json={
+                "model": derived_tag,
+                "from": x_base_model,
+                "adapters": {gguf_filename: digest_str},
+                "stream": False,
+            },
+            timeout=180.0,
+        )
+        resp.raise_for_status()
+
+        result = {"model_tag": derived_tag, "repo_id": repo_id, "rank": x_target_rank, "outtype": outtype}
+        MOUNTED_TAGS[mount_key] = result
+        return result
 
 @app.get("/v1/weights/search")
 def search_loras(
